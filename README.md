@@ -1,32 +1,33 @@
-# Reef Rush
+# Reef Rush · Wake Raiders
 
-**[Play Reef Rush](https://lizhuolun22206-sketch.github.io/reef-rush/)**
+[Play in your browser](https://lizhuolun22206-sketch.github.io/reef-rush/)
 
-Drag through three matching sea creatures. See a fourth nearby? Trace a path back to the first one and every friend of that color pops. Or keep going. An open chain of seven or more bursts the tiles around its tip, so you can reach a tricky bubble or drop a trophy.
+Your submarine carries one end of a net. Its other end stays at the beacon. Fire twice, bounce off the walls, then watch the tow line snap shut. A narrow pass can hit a raider twice. A wide sweep can trap a whole school and rescue the crew.
 
-[![A round of Reef Rush in the sunlit shallows](preview.webp)](https://lizhuolun22206-sketch.github.io/reef-rush/)
+[![Second shot with two raiders trapped and two crew members in reach](preview.webp)](https://lizhuolun22206-sketch.github.io/reef-rush/)
 
-## Pick a dive
+## Your first turn
 
-- **Adventure** has 30 levels across six reefs. Collect the creatures shown, pop bubbles and bring trophies down to the seafloor. Finish with moves to spare for up to three stars.
-- **Daily dive** gives everyone the same starting board for 16 moves. A new board arrives at midnight UTC. Replay to beat your best, or copy your result to challenge a friend.
-- **Zen** gives you unlimited moves. Leave a chain for later and pick up where you left off.
+1. Tap toward the upper left snapper, or hold and drag anywhere to preview the bounce. Release to launch. The sub stops at the end of its yellow trail.
+2. Aim across the top of the arena. Watch the green mesh, projected knockouts and rescues. **Re-aim** lets you start over before committing.
+3. Fire again. The sub returns to the beacon. Each leg deals 2 ram damage, the closing rope deals 1 and the enclosed area deals another 3. Survivors advance toward the red line.
 
-Open the map to change modes. Progress, best scores and audio settings stay in the current browser.
+Ramming puffers damages your hull. Bulwarks resist rams but take double net damage. Racers move diagonally. Tap the turn counter to inspect enemies. Spend energy on **Freeze** to stop an advance or a boss pulse, or **Pulse** to deal 3 damage to every enemy.
 
-## A few tricks
+## Build a crew
 
-- Diagonal links count. Drag back one step to undo a link.
-- Chains of five or more and closed loops build a streak. A short chain resets it.
-- Save your bomb for a stubborn corner. A shuffle leaves trophies in place. Clear 30 creatures with chains to charge a wave, then pick a color to sweep away. Boosters cost no moves.
-- Tap the light bulb to see a path. On a keyboard, Tab to the board, use the arrows to move and Space to link. Backspace undoes a link, Enter clears the chain and Escape cancels it.
+Rescue six friends by touching or surrounding their bubbles. Three can serve at a time. Tap **Crew & gear** to switch them. Claw strengthens rams, Inky boosts the net and Pearl charges your powers faster.
 
-## Run locally
+Between dives, choose from three gear and route combinations. Ghost tide replays the last net. Chain spark arcs between targets. Depth charge can start an explosion cascade. Take a hazard for extra starting energy or reroll the choices once per voyage.
 
-Download the repository, extract it and open `index.html` in a modern browser. The game includes all its assets and needs no build step. Audio starts after your first interaction. Pause to switch off the music separately.
+Defend seven dives with boss encounters on dives 3 and 7. Continue into Endless after winning. The map also offers a daily challenge with a shared starting seed that changes at midnight UTC. Saves and scores stay in this browser.
 
-Run `node tests/engine.cjs` with Node.js 20 or newer to check the rules and replay a winning route through every level. The browser uses the same deterministic rules in `rules.js`.
+## Controls and local play
 
-## Credits
+Use a mouse or touch. Keyboard players can use the arrow keys to aim, Shift for fine adjustments, Space to launch and Escape to reset the first leg. The pause menu has a separate music toggle.
 
-Reef Rush uses original 3D-style artwork, an instrumental loop and interactive Web Audio effects. [Art direction and production notes](ART.md) cover the assets. [Fredoka](assets/fredoka-LICENSE.txt) and [Nunito](assets/nunito-LICENSE.txt) are bundled under the SIL Open Font License.
+Download and extract the repository, then open `index.html`. There are no runtime dependencies. Run `node tests/engine.cjs` with Node 20 or newer for geometry checks, deterministic voyages and combat tests.
+
+## Artwork and audio
+
+The [production notes](ART.md) cover the pre-rendered artwork, original music and effects. Fredoka and Nunito use the SIL Open Font License. Both licenses are included in the assets folder.

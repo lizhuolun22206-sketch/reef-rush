@@ -1,852 +1,1069 @@
 'use strict';
 const $ = (id) => document.getElementById(id),
-  R = Reef;
-const board = $('board'),
-  tiles = $('tiles'),
-  dialog = document.querySelector('dialog'),
+  W = Wake,
+  sea = $('sea'),
+  ctx = sea.getContext('2d'),
+  dlg = document.querySelector('dialog'),
   music = $('music');
 const reduced = matchMedia('(prefers-reduced-motion:reduce)');
-const today = () => new Date().toISOString().slice(0, 10);
-const art = (i) => 'assets/' + (i === 7 ? 'cup' : i) + '.webp';
-const image = (i, alt = '') => '<img draggable="false" src="' + art(i) + '" alt="' + alt + '">';
+const src = (k) => 'assets/' + k + '.webp';
+const img = (k) => '<img src="' + src(k) + '" alt="">';
+const sprites = {};
+for (let key of [
+  'red',
+  'dash',
+  'spike',
+  'iron',
+  'king',
+  'sub',
+  'star',
+  'wave',
+  'cup',
+  'bomb',
+  0,
+  1,
+  2,
+  3,
+  4,
+  5,
+]) {
+  const o = new Image();
+  o.src = src(key);
+  sprites[key] = o;
+}
+const date = () => new Date().toISOString().slice(0, 10);
+const seed = () => Math.floor(Math.random() * 2147483647);
 const fmt = (n) => n.toLocaleString('en-US');
-const storage = 'reef-rush-v1';
-let save = {
-  stars: {},
-  scores: {},
-  daily: {},
-  zen: 0,
-  muted: false,
-  quiet: false,
-  unlocked: 1,
-  runs: {},
-  mode: 'trip',
-};
+const key = 'reef-wake-1';
+let log = { daily: {}, best: 0, deep: 0, wins: 0, muted: false, quiet: false };
 try {
-  Object.assign(save, JSON.parse(localStorage.getItem(storage)) || {});
+  Object.assign(log, JSON.parse(localStorage.getItem(key)) || {});
 } catch {}
-let g = save.runs[save.mode] || R.create(),
-  busy = false,
-  tool = '',
-  pointer = null,
-  path = [],
-  cursor = 24,
-  keyboard = false,
-  guideTimer,
-  tipTimer,
-  hintAnimation,
-  screen = '';
-if (g.mode === 'daily' && g.day !== today()) g = R.create(1, 'daily', today());
+let g = log.run || W.create(seed()),
+  first = log.first || null;
+let pointer = null,
+  anim = null,
+  aim = first ? (first.at(-1).x < 270 ? 0.17 : Math.PI - 0.17) : -1.89,
+  fx = [],
+  timer,
+  screen = '',
+  audio,
+  preview = true;
+let drift = null;
+function position(o, friend = false) {
+  if (!drift) return o;
+  const list = friend ? drift.friends : drift.foes;
+  const old = list.find((e) => e.id === o.id) || { x: o.x, y: -28 };
+  const f = W.clamp((sceneTime - drift.start) / 0.38, 0, 1);
+  return W.at(old, o, f * f * (3 - 2 * f));
+}
+let prevTime = 0,
+  sceneTime = 0,
+  previewCache = null;
+const origin = () => (first ? first.at(-1) : W.HOME);
+const busy = () => !!anim || g.status !== 'play' || dlg.open;
 function persist() {
-  save.mode = g.mode;
-  save.runs[g.mode] = g;
+  log.first = first;
+  log.run = g;
+  log.best = Math.max(log.best, g.pts);
+  log.deep = Math.max(log.deep, g.stage);
+  if (g.mode === 'daily') log.daily[g.date] = Math.max(log.daily[g.date] || 0, g.pts);
   try {
-    localStorage.setItem(storage, JSON.stringify(save));
+    localStorage.setItem(key, JSON.stringify(log));
   } catch {}
 }
-for (let i = 0; i < 24; i++) {
-  const b = document.createElement('i'),
-    size = 5 + Math.random() ** 2 * 30;
-  b.style.cssText =
-    'left:' +
-    Math.random() * 100 +
-    '%;width:' +
-    size +
+for (let i = 0; i < 21; i++) {
+  const el = document.createElement('i'),
+    n = 6 + Math.random() ** 2 * 25;
+  el.style.cssText =
+    'width:' +
+    n +
     'px;height:' +
-    size +
-    'px;animation-duration:' +
-    (9 + Math.random() * 23) +
+    n +
+    'px;left:' +
+    Math.random() * 100 +
+    '%;animation-duration:' +
+    (11 + Math.random() * 25) +
     's;animation-delay:-' +
-    Math.random() * 33 +
+    Math.random() * 34 +
     's';
-  document.querySelector('.bubbles').append(b);
+  $('bubbles').append(el);
 }
-const tile = R.cells.map((i) => {
-  const el = document.createElement('div');
-  el.className = 'tile';
-  el.innerHTML = image(0) + '<i class="bubble" hidden></i>';
-  tiles.append(el);
-  return el;
-});
-const sprite = (i) => tile[i].firstChild;
-let context;
-music.volume = 0.27;
-function audioState() {
-  $('sound').classList.toggle('muted', save.muted);
-  $('sound').setAttribute('aria-label', save.muted ? 'Enable audio' : 'Mute audio');
-  if (save.muted || save.quiet || document.hidden || dialog.open) music.pause();
+music.volume = 0.22;
+function soundState() {
+  $('sound').classList.toggle('muted', log.muted);
+  if (log.muted || log.quiet || document.hidden || dlg.open) music.pause();
   else if (music.paused) music.play().catch(() => {});
 }
 function unlock() {
-  if (save.muted) return;
+  if (log.muted) return;
   try {
-    context ??= new (window.AudioContext || window.webkitAudioContext)();
-    if (context.state === 'suspended') context.resume();
+    audio ??= new (window.AudioContext || window.webkitAudioContext)();
+    if (audio.state === 'suspended') audio.resume();
   } catch {}
-  audioState();
+  soundState();
 }
 document.addEventListener('pointerdown', unlock, true);
 document.addEventListener('keydown', unlock, true);
-// Short pitch glides give each link and pop its own tactile sound.
-function pop(frequency = 380, duration = 0.11, vol = 0.055, end = 1.8, delay = 0) {
-  if (!context || save.muted) return;
-  const osc = context.createOscillator(),
-    amp = context.createGain(),
-    at = context.currentTime + delay;
-  osc.type = 'sine';
-  osc.frequency.setValueAtTime(frequency, at);
-  osc.frequency.exponentialRampToValueAtTime(frequency * end, at + duration);
-  amp.gain.setValueAtTime(0.0001, at);
-  amp.gain.exponentialRampToValueAtTime(vol, at + 0.008);
-  amp.gain.exponentialRampToValueAtTime(0.0001, at + duration);
-  osc.connect(amp).connect(context.destination);
-  osc.start(at);
-  osc.stop(at + duration + 0.01);
+function sfx(frequency = 380, end = 1.7, duration = 0.15, vol = 0.06, delay = 0) {
+  if (!audio || log.muted) return;
+  const osc = audio.createOscillator(),
+    amp = audio.createGain(),
+    t = audio.currentTime + delay;
+  osc.type = frequency < 180 ? 'triangle' : 'sine';
+  osc.frequency.setValueAtTime(frequency, t);
+  osc.frequency.exponentialRampToValueAtTime(frequency * end, t + duration);
+  amp.gain.setValueAtTime(0.0001, t);
+  amp.gain.exponentialRampToValueAtTime(vol, t + 0.01);
+  amp.gain.exponentialRampToValueAtTime(0.0001, t + duration);
+  osc.connect(amp).connect(audio.destination);
+  osc.start(t);
+  osc.stop(t + duration + 0.01);
 }
 $('sound').onclick = () => {
-  save.muted = !save.muted;
+  log.muted = !log.muted;
   unlock();
-  audioState();
-  pop();
+  soundState();
+  sfx();
   persist();
 };
-const canvas = $('fx'),
-  ctx = canvas.getContext('2d');
-let particles = [],
-  frame;
-function sizeFx() {
-  const d = Math.min(devicePixelRatio, 2);
-  canvas.width = innerWidth * d;
-  canvas.height = innerHeight * d;
-  canvas.style.width = innerWidth + 'px';
-  canvas.style.height = innerHeight + 'px';
-  ctx.setTransform(d, 0, 0, d, 0, 0);
+function tip(text = '', duration = 0) {
+  clearTimeout(timer);
+  $('tip').innerHTML =
+    text ||
+    (first
+      ? '<b>2 / 2</b> &nbsp; Aim again to close the net'
+      : g.stage === 1 && g.turn < 3
+        ? '<b>1 / 2</b> &nbsp; Tap to fire or drag to aim'
+        : g.turn % 3 === 0 && g.foes.some((e) => e.k === 'king')
+          ? '<b>Boss pulse!</b> Freeze or sink the squid'
+          : g.hazard !== 'calm' && g.turn === 1
+            ? W.hazards[g.hazard][1]
+            : g.foes.some((e) => e.k === 'iron')
+              ? '<b>1 / 2</b> &nbsp; Net armored fish for double damage'
+              : g.foes.some((e) => e.k === 'spike')
+                ? '<b>1 / 2</b> &nbsp; Net puffers. Avoid ramming them.'
+                : '<b>1 / 2</b> &nbsp; Aim your first ricochet');
+  if (duration) timer = setTimeout(() => tip(), duration);
 }
-sizeFx();
-window.addEventListener('resize', sizeFx);
-function burst(x, y, color, n = 9, strength = 1) {
-  if (reduced.matches) return;
-  for (let k = 0; k < n; k++) {
-    const a = Math.random() * Math.PI * 2,
-      s = (40 + Math.random() * 145) * strength;
-    particles.push({
-      x,
-      y,
-      vx: Math.cos(a) * s,
-      vy: Math.sin(a) * s - 80 * strength,
-      t: performance.now(),
-      life: 400 + Math.random() * 400,
-      size: 2 + Math.random() * 6,
-      color,
-      k: k % 3,
-    });
-  }
-  if (!frame) frame = requestAnimationFrame(drawFx);
-}
-function drawFx(now) {
-  ctx.clearRect(0, 0, innerWidth, innerHeight);
-  particles = particles.filter((p) => {
-    let f = (now - p.t) / p.life,
-      t = Math.max(0, now - p.t) / 1000;
-    if (f >= 1) return false;
-    ctx.save();
-    ctx.translate(p.x + p.vx * t, p.y + p.vy * t + 230 * t * t);
-    ctx.rotate(t * 6);
-    ctx.globalAlpha = Math.min(1, (1 - f) * 2);
-    let s = p.size * (1 - f * 0.65);
-    ctx.beginPath();
-    if (!p.k) {
-      ctx.arc(0, 0, s, 0, Math.PI * 2);
-      ctx.strokeStyle = '#dbffff';
-      ctx.lineWidth = 1.5;
-      ctx.stroke();
-    } else {
-      for (let j = 0; j < 8; j++) {
-        const a = (j * Math.PI) / 4,
-          r = j % 2 ? s * 0.38 : s * 1.35;
-        ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
-      }
-      ctx.fillStyle = p.k === 1 ? '#fff' : p.color;
-      ctx.fill();
-    }
-    ctx.restore();
-    return true;
-  });
-  frame = particles.length ? requestAnimationFrame(drawFx) : 0;
-}
-function defaultTip() {
-  if (tool)
-    return tool === 'bomb' ? 'Tap a spot to blast its neighbors' : 'Tap a friend to clear its color';
-  if (g.mode === 'daily' && !g.turns) return 'Score as much as you can in 16 moves';
-  if (g.board.includes(7) && g.turns % 3 === 0) return 'Clear below trophies to make them sink';
-  if (g.foam.length && !g.turns) return 'Clear the friends inside the bubbles';
-  if (!g.turns && g.level === 1) return 'Drag to link 3+ matching friends';
-  return [
-    'Close a loop of 4+ to clear a color',
-    'Diagonal links count too',
-    'Link 7+ to burst the end of your chain',
-    'Clear 30 friends to charge a wave',
-    'Tap here for a hint',
-  ][g.turns % 5];
-}
-function tip(t, ms = 0) {
-  clearTimeout(tipTimer);
-  $('tip').textContent = t || defaultTip();
-  if (ms) tipTimer = setTimeout(() => tip(), ms);
-}
-function shout(t) {
-  $('shout').textContent = t;
-  $('shout').animate(
+function flash(text) {
+  $('flash').textContent = text;
+  $('flash').animate(
     reduced.matches
       ? [{ opacity: 1 }, { opacity: 0 }]
       : [
-          { opacity: 0, transform: 'scale(.4)' },
-          { opacity: 1, transform: 'scale(1.1) rotate(-6deg)', offset: 0.2 },
-          { opacity: 1, transform: 'translateY(-20%) rotate(-4deg)', offset: 0.7 },
-          { opacity: 0, transform: 'translateY(-70%)' },
+          { opacity: 0, transform: 'scale(.5)' },
+          { opacity: 1, transform: 'scale(1.05) rotate(-5deg)', offset: 0.22 },
+          { opacity: 1, transform: 'translateY(-15%) rotate(-3deg)', offset: 0.74 },
+          { opacity: 0, transform: 'translateY(-90%)' },
         ],
-    { duration: 920, easing: 'ease-out' },
+    { duration: 960 },
   );
 }
-function stats() {
-  $('level').textContent = g.mode === 'trip' ? 'Level ' + g.level : g.mode === 'daily' ? 'Daily' : 'Zen';
-  $('movesBlock').firstChild.textContent = g.mode === 'zen' ? 'Chains' : 'Moves';
-  $('moves').textContent = g.moves ?? g.turns;
-  $('moves').classList.toggle('low', g.moves !== null && g.moves <= 3);
-  $('score').textContent = fmt(g.score);
-  $('score').style.fontSize = g.score > 99999 ? '4.5em' : '';
-  $('goaltitle').textContent = g.goals.length ? 'Collect' : 'Best';
-  $('goalBox').classList.toggle('record', !g.goals.length);
-  $('goals').innerHTML = g.goals.length
-    ? g.goals
-        .map(
-          ([id, n]) =>
-            '<div class="goal ' +
-            (!n ? 'done' : '') +
-            '">' +
-            (id === 6 ? '<i class="bubble" aria-label="Bubbles"></i>' : image(id, R.names[id])) +
-            '<span>' +
-            (n || '✓') +
-            '</span></div>',
-        )
-        .join('')
-    : '<span class="best">' + fmt(g.mode === 'zen' ? save.zen : save.daily[g.day] || 0) + '</span>';
-  for (let [name, count] of [
-    ['bomb', g.bombs],
-    ['shuffle', g.shuffles],
-    ['wave', g.charge],
-  ]) {
-    let btn = $(name);
-    btn.querySelector('b').textContent =
-      name === 'wave' ? (count === 30 ? '✓' : Math.floor((count / 30) * 100) + '%') : count;
-    btn.classList.toggle('empty', !count && name !== 'wave');
-    btn.classList.toggle('charged', name === 'wave' && count === 30);
-    btn.classList.toggle('active', name === tool);
-    btn.setAttribute('aria-pressed', String(name === tool));
+function sync() {
+  previewCache = null;
+  $('stage').textContent = 'Dive ' + g.stage;
+  $('zone').textContent = W.areas[g.stage - 1] || 'Endless';
+  $('hp').textContent = (g.shield ? '◆ ' : '') + g.hp + ' / ' + g.max;
+  $('life').firstChild.style.width = (g.hp / g.max) * 100 + '%';
+  $('charge').textContent = g.energy + ' / 12';
+  $('energy').firstChild.style.width = (g.energy / 12) * 100 + '%';
+  $('points').textContent = fmt(g.pts);
+  $('team').innerHTML = [0, 1, 2]
+    .map((i) => '<i>' + (g.crew[i] !== undefined ? img(g.crew[i]) : '') + '</i>')
+    .join('');
+  $('turn').textContent = 'Turn ' + g.turn;
+  const count = g.foes.length + g.waves.flat().length;
+  $('left').textContent = count + (count === 1 ? ' raider' : ' raiders') + ' left';
+  $('risk').textContent = g.foes.some((e) => e.k === 'king')
+    ? 'Pulse in ' + (3 - ((g.turn - 1) % 3))
+    : g.hazard === 'calm'
+      ? 'Scout enemies ›'
+      : W.hazards[g.hazard][0] + ' ›';
+  for (let k of ['pulse', 'freeze']) {
+    const btn = $(k),
+      cost = W.cost(g, k);
+    btn.classList.toggle('dim', g.energy < cost);
+    btn.classList.toggle('active', g.power === k);
+    btn.querySelector('b').textContent = cost;
+    btn.setAttribute('aria-pressed', g.power === k ? 'true' : 'false');
   }
-}
-function paint() {
-  const zone = g.mode === 'trip' ? Math.floor((g.level - 1) / 5) : g.mode === 'daily' ? 4 : 2;
+  $('undo').disabled = !first || !!anim;
   document.querySelector('.water').style.filter =
-    'hue-rotate(' + [0, -15, 12, 25, -25, 41][zone] + 'deg)';
-  for (const i of R.cells) {
-    sprite(i).src = art(g.board[i]);
-    tile[i].lastChild.hidden = !g.foam.includes(i);
-    tile[i].className = g.board[i] === 7 ? 'tile treasure' : 'tile';
-    sprite(i).alt = R.names[g.board[i]];
-  }
-  stats();
+    'hue-rotate(' + [0, -14, 34, 14, -26, 30, 55][(g.stage - 1) % 7] + 'deg)';
   tip();
 }
-function points(p) {
-  return p.map((i) => (i % 7) * 100 + 50 + ',' + (Math.floor(i / 7) * 100 + 50)).join(' ');
+function path(p) {
+  ctx.beginPath();
+  ctx.moveTo(p[0].x, p[0].y);
+  for (let i = 1; i < p.length; i++) ctx.lineTo(p[i].x, p[i].y);
 }
-function line(p, demo = false) {
-  $('links').classList.toggle('demo', demo);
-  for (let name of ['line', 'lit']) $(name).setAttribute('points', points(p));
+function stroke(p, color, width, dash = [], offset = 0) {
+  if (!p?.length) return;
+  ctx.save();
+  path(p);
+  ctx.strokeStyle = color;
+  ctx.lineWidth = width;
+  ctx.setLineDash(dash);
+  ctx.lineDashOffset = offset;
+  ctx.stroke();
+  ctx.restore();
 }
-function clearGuide() {
-  clearTimeout(guideTimer);
-  hintAnimation?.cancel();
-  $('guide').style.display = 'none';
-  for (let e of tile) e.classList.remove('suggest');
-  line([]);
-}
-function guide(manual = false) {
-  if (path.length || busy || dialog.open || tool || g.done) return;
-  clearGuide();
-  let p =
-    g.mode === 'trip' && g.level === 1 && !g.turns && g.shuffles === 2 && g.bombs === 1
-      ? [14, 22, 23, 30, 36]
-      : R.hint(g);
-  if (!manual) p = p.slice(0, 3);
-  if (!p.every((i) => g.board[i] === g.board[p[0]])) p = R.hint(g).slice(0, 3);
-  for (let i of p) tile[i].classList.add('suggest');
-  line(p, true);
-  if (!reduced.matches) {
-    $('guide').style.display = 'block';
-    hintAnimation = $('guide').animate(
-      p.map((i) => ({
-        left: 1.2 + (97.6 * ((i % 7) + 0.5)) / 7 + '%',
-        top: 1.2 + (97.6 * (Math.floor(i / 7) + 0.5)) / 7 + '%',
-      })),
-      { iterations: Infinity, duration: Math.max(1450, 350 * p.length), easing: 'ease-in-out' },
-    );
+function circle(p, r, fill, border, w = 2) {
+  ctx.beginPath();
+  ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
+  if (fill) {
+    ctx.fillStyle = fill;
+    ctx.fill();
   }
-  if (manual) tip(R.closed(p) ? 'Follow the dots back to the first friend' : 'Trace the dotted path');
-}
-function schedule() {
-  clearTimeout(guideTimer);
-  guideTimer = setTimeout(
-    () => guide(),
-    g.turns === 0 && g.level === 1 && g.mode === 'trip' ? 2100 : 13000,
-  );
-}
-function showPath() {
-  const hit = path.length ? R.preview(g, path, tool) : [];
-  for (let i of R.cells) {
-    tile[i].classList.toggle('mark', path.includes(i));
-    tile[i].classList.toggle('hot', hit.includes(i) && !path.includes(i));
-    tile[i].classList.toggle('key', keyboard && i === cursor);
-  }
-  line(path);
-  board.classList.toggle('linking', path.length > 0);
-  if (path.length && !tool) {
-    tip(
-      R.closed(path)
-        ? 'Loop! Release to clear ' + hit.length
-        : path.length < 3
-          ? 'Keep going!'
-          : path.length + ' linked  ·  ' + (path.length >= 7 ? 'Burst!' : 'Release to clear'),
-    );
+  if (border) {
+    ctx.strokeStyle = border;
+    ctx.lineWidth = w;
+    ctx.stroke();
   }
 }
-function cancel() {
-  pointer = null;
-  path = [];
-  keyboard = false;
-  clearGuide();
-  showPath();
-  tool = '';
-  stats();
-  tip();
-  schedule();
+function label(s, x, y, size = 19, color = 'white', bg) {
+  ctx.save();
+  ctx.font = '700 ' + size + 'px Fredoka, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  if (bg) {
+    let w = ctx.measureText(s).width + 18;
+    ctx.fillStyle = bg;
+    ctx.beginPath();
+    ctx.roundRect(x - w / 2, y - size * 0.65, w, size * 1.35, size);
+    ctx.fill();
+  }
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = '#00122c88';
+  ctx.strokeText(s, x, y);
+  ctx.fillStyle = color;
+  ctx.fillText(s, x, y);
+  ctx.restore();
 }
-function add(i) {
-  if (i < 0 || busy) return;
-  if (g.board[i] === 7 && tool !== 'bomb') {
-    if (!path.length) tip('Clear below the trophy to make it sink', 2400);
-    return;
-  }
-  if (tool) {
-    path = [i];
-    showPath();
-    return;
-  }
-  if (!R.extend(g, path, i)) return;
-  pop(310 + Math.min(path.length, 15) * 49);
-  if (R.closed(path)) pop(900, 0.2);
-  showPath();
+function sprite(key, p, size, rot = 0, depth = 8, flip = false) {
+  let image = sprites[key];
+  if (!image?.naturalWidth) return;
+  ctx.save();
+  ctx.translate(p.x, p.y);
+  ctx.rotate(rot);
+  ctx.scale(flip ? -1 : 1, 1);
+  ctx.shadowColor = '#001020a8';
+  ctx.shadowBlur = depth * 1.6;
+  ctx.shadowOffsetY = depth * 1.6;
+  ctx.drawImage(image, -size / 2, -size / 2, size, size);
+  ctx.restore();
 }
-function cellAt(e, initial = false) {
-  const r = tiles.getBoundingClientRect(),
-    x = ((e.clientX - r.left) * 7) / r.width,
-    y = ((e.clientY - r.top) * 7) / r.height;
-  if (
-    x < 0 ||
-    x >= 7 ||
-    y < 0 ||
-    y >= 7 ||
-    (!initial && Math.hypot((x % 1) - 0.5, (y % 1) - 0.5) > 0.46)
-  )
-    return -1;
-  return Math.floor(x) + Math.floor(y) * 7;
+function bubble(p, r) {
+  const grad = ctx.createRadialGradient(p.x - r * 0.27, p.y - r * 0.34, 1, p.x, p.y, r);
+  grad.addColorStop(0, '#82ffff88');
+  grad.addColorStop(0.59, '#139fe744');
+  grad.addColorStop(0.92, '#75ffff8c');
+  grad.addColorStop(1, '#ffffff');
+  circle(p, r, grad, '#a1fff9', 2);
+  circle({ x: p.x - r * 0.48, y: p.y - r * 0.6 }, r * 0.13, '#fffe');
 }
-let prev;
-board.onpointerdown = (e) => {
-  if (busy || g.done || pointer !== null || e.button !== 0) return;
-  const i = cellAt(e, true);
-  if (i === -1) return;
-  if (g.board[i] === 7 && tool !== 'bomb') {
-    tip('Clear below the trophy to make it sink', 2400);
-    return;
-  }
-  clearGuide();
-  keyboard = false;
-  path = [];
-  pointer = e.pointerId;
-  prev = e;
-  board.setPointerCapture(pointer);
-  add(i);
-};
-function trace(e) {
-  if (e.pointerId !== pointer) return;
-  const n = Math.min(
-    70,
-    Math.ceil(
-      Math.hypot(e.clientX - prev.clientX, e.clientY - prev.clientY) /
-        Math.max(4, tiles.clientWidth / 28),
-    ),
-  );
-  for (let k = 1; k <= n; k++)
-    add(
-      cellAt({
-        clientX: prev.clientX + ((e.clientX - prev.clientX) * k) / n,
-        clientY: prev.clientY + ((e.clientY - prev.clientY) * k) / n,
-      }),
-    );
-  prev = e;
-}
-board.onpointermove = (e) => {
-  trace(e);
-  if (reduced.matches || e.pointerType !== 'mouse' || busy) return;
-  const r = board.getBoundingClientRect();
-  $('rim').style.transform =
-    'rotateY(' +
-    ((e.clientX - r.left) / r.width - 0.5) * 2 +
-    'deg) rotateX(' +
-    (0.5 - (e.clientY - r.top) / r.height) * 2 +
-    'deg)';
-};
-board.onpointerleave = () => {
-  $('rim').style.transform = '';
-};
-board.onpointerup = (e) => {
-  if (e.pointerId !== pointer) return;
-  trace(e);
-  pointer = null;
-  if (tool && cellAt(e, true) < 0) {
-    cancel();
-    return;
-  }
-  commit();
-};
-board.onlostpointercapture = board.onpointercancel = (e) => {
-  if (e.pointerId === pointer) cancel();
-};
-board.onkeydown = (e) => {
-  if (busy || dialog.open || g.done) return;
-  if (
-    !['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', ' ', 'Enter', 'Escape', 'Backspace'].includes(
-      e.key,
-    )
-  )
-    return;
-  e.preventDefault();
-  clearGuide();
-  keyboard = true;
-  if (e.key === 'ArrowLeft' && cursor % 7) cursor--;
-  if (e.key === 'ArrowRight' && cursor % 7 < 6) cursor++;
-  if (e.key === 'ArrowUp' && cursor >= 7) cursor -= 7;
-  if (e.key === 'ArrowDown' && cursor < 42) cursor += 7;
-  if (e.key === ' ' && !e.repeat) add(cursor);
-  if (e.key === 'Backspace') path.pop();
-  if (e.key === 'Escape') return cancel();
-  if (e.key === 'Enter') {
-    if (tool) path = [cursor];
-    return commit();
-  }
-  showPath();
-  $('announce').textContent =
-    R.names[g.board[cursor]] +
-    ' row ' +
-    (1 + Math.floor(cursor / 7)) +
-    ', column ' +
-    ((cursor % 7) + 1) +
-    ', ' +
-    path.length +
-    ' linked';
-};
-board.onblur = () => {
-  if (keyboard) cancel();
-};
-$('hint').onclick = () => {
-  if (!busy) {
-    cancel();
-    guide(true);
-  }
-};
-for (const name of ['bomb', 'shuffle', 'wave'])
-  $(name).onclick = () => {
-    if (busy || dialog.open || pointer !== null) return;
-    const was = tool;
-    cancel();
-    if (name === was) return;
-    if (name === 'wave' && g.charge < 30)
-      return tip('Clear ' + (30 - g.charge) + ' more to charge the wave', 2300);
-    if ((name === 'bomb' && !g.bombs) || (name === 'shuffle' && !g.shuffles))
-      return tip('No ' + name + 's left this round', 1800);
-    tool = name;
-    pop();
-    stats();
-    tip();
-    if (tool === 'shuffle') commit();
-  };
-const wait = (ms) => new Promise((resolve) => setTimeout(resolve, reduced.matches ? 15 : ms));
-function record() {
-  if (g.done === 'won') {
-    save.stars[g.level] = Math.max(R.stars(g), save.stars[g.level] || 0);
-    save.scores[g.level] = Math.max(g.score, save.scores[g.level] || 0);
-    save.unlocked = Math.max(save.unlocked, Math.min(30, g.level + 1));
-  }
-  if (g.done === 'daily') save.daily[g.day] = Math.max(g.score, save.daily[g.day] || 0);
-  if (g.mode === 'zen') save.zen = Math.max(save.zen, g.score);
-  persist();
-}
-async function commit() {
-  if (busy) return;
-  if (tool === 'wave' && g.board[path[0]] === 7) {
-    tip('Choose a friend instead of a trophy', 2000);
-    return;
-  }
-  const old = g.board.slice(),
-    power = tool,
-    prevCharge = g.charge;
-  const result = R.play(g, path, power);
-  if (!result) {
-    cancel();
-    tip('Drag to link 3+ of the same kind', 2200);
-    return;
-  }
-  busy = true;
-  record();
-  cancel();
-  const { hit, fall, loop, length, gain, shuffled, shuffle } = result;
-  if (shuffle) {
-    pop(550, 0.4, 0.1, 0.35);
-    if (!reduced.matches)
-      for (let i of R.cells)
-        sprite(i).animate([{ transform: 'none' }, { transform: 'rotate(230deg) scale(.1)' }], {
-          duration: 230,
-          easing: 'ease-in',
-        });
-    await wait(225);
-  } else {
-    const word = result.landed.length
-      ? 'Treasure!'
-      : loop
-        ? 'Reef loop!'
-        : power === 'wave'
-          ? 'Tidal wave!'
-          : power
-            ? 'Boom!'
-            : length >= 7
-              ? 'Super burst!'
-              : g.combo > 1
-                ? 'Combo ×' + g.combo
-                : length >= 5
-                  ? 'Splash!'
-                  : '';
-    shout((word ? word + '  ' : '') + '+' + fmt(gain));
-    hit.forEach((i, k) => {
-      const r = tile[i].getBoundingClientRect();
-      burst(
-        r.x + r.width / 2,
-        r.y + r.height / 2,
-        ['#ff735e', '#ffe508', '#a2ff45', '#62edff', '#de7cff', '#ffaed2', null, '#ffd500'][old[i]],
-      );
-      if (k < 10) pop(420 + k * 40, 0.17, 0.05, 0.32, k * 0.024);
-      if (!reduced.matches)
-        sprite(i).animate(
-          old[i] === 7
-            ? [
-                { transform: 'none' },
-                { transform: 'translateY(' + (6 - Math.floor(i / 7)) * 106 + '%) scale(.6)' },
-              ]
-            : [{ scale: '1' }, { scale: '1.18', offset: 0.26 }, { scale: '0', rotate: '24deg' }],
-          { duration: 210, fill: 'forwards' },
-        );
+function spread(p, color, n = 13) {
+  if (reduced.matches) return;
+  for (let i = 0; i < n; i++) {
+    let a = Math.random() * 6.28,
+      v = 40 + Math.random() * 140;
+    fx.push({
+      x: p.x,
+      y: p.y,
+      color,
+      velX: Math.cos(a) * v,
+      velY: Math.sin(a) * v - 50,
+      start: sceneTime,
+      life: 0.38 + Math.random() * 0.48,
+      size: 2 + Math.random() * 5,
     });
-    await wait(220);
   }
-  for (const el of tile) for (const a of el.firstChild.getAnimations()) a.cancel();
-  paint();
-  if (!reduced.matches)
-    for (let [i, n] of shuffle || shuffled ? R.cells.map((i) => [i, 0]) : fall) {
-      sprite(i).animate(
-        [
-          {
-            transform: n ? 'translateY(-' + n * 106 + '%)' : 'scale(.15) rotate(-90deg)',
-            opacity: 0.55,
-          },
-          { transform: 'translateY(6%) scaleY(.91)', opacity: 1, offset: 0.74 },
-          { transform: 'translateY(-3%)', offset: 0.88 },
-          { transform: 'none' },
-        ],
-        { duration: 270 + 30 * n, easing: 'ease-out' },
-      );
+}
+function float(p, text, color = '#ffe667') {
+  fx.push({ x: p.x, y: p.y - 22, text, color, velX: 0, velY: -65, start: sceneTime, life: 1 });
+}
+function outline(poly, fill, border) {
+  ctx.save();
+  path(poly);
+  ctx.fillStyle = fill;
+  ctx.fill('evenodd');
+  ctx.clip('evenodd');
+  ctx.strokeStyle = border;
+  ctx.lineWidth = 1.3;
+  ctx.beginPath();
+  for (let x = -720; x < 1300; x += 26) {
+    ctx.moveTo(x, 0);
+    ctx.lineTo(x + 720, 720);
+    ctx.moveTo(x, 0);
+    ctx.lineTo(x - 720, 720);
+  }
+  ctx.stroke();
+  ctx.restore();
+}
+function arrow(p, q, c) {
+  let angle = Math.atan2(q.y - p.y, q.x - p.x);
+  ctx.save();
+  ctx.translate(q.x, q.y);
+  ctx.rotate(angle);
+  ctx.beginPath();
+  ctx.moveTo(1, 0);
+  ctx.lineTo(-11, -6);
+  ctx.lineTo(-8, 0);
+  ctx.lineTo(-11, 6);
+  ctx.fillStyle = c;
+  ctx.fill();
+  ctx.restore();
+}
+function predict() {
+  if (previewCache && previewCache.angle === aim) return previewCache;
+  const next = W.leg(first, aim);
+  const plan = W.plan(g, first || next, first ? next : null);
+  return (previewCache = { next, plan, angle: aim });
+}
+function partial(route, f) {
+  let d = 0;
+  for (let i = 1; i < route.length; i++) d += W.dist(route[i], route[i - 1]);
+  let remain = f * d,
+    out = [route[0]];
+  for (let i = 1; i < route.length; i++) {
+    const len = W.dist(route[i - 1], route[i]);
+    if (len > remain) {
+      out.push(W.at(route[i - 1], route[i], remain / len));
+      break;
     }
-  if (shuffled) tip('No chains left. Free shuffle!', 2500);
-  else if (prevCharge < 30 && g.charge === 30) tip('Wave ready! Tap it to clear a color', 3000);
-  else if (g.mode === 'trip' && g.turns === 1 && g.level === 1)
-    tip('Match the crabs and stars to win', 3200);
-  $('announce').textContent = 'Score ' + g.score + '. ' + (g.moves ?? 'Unlimited') + ' moves remaining.';
-  await wait(365);
-  busy = false;
-  if (g.done) finish();
-  else schedule();
+    remain -= len;
+    out.push(route[i]);
+  }
+  return out;
+}
+function render(t) {
+  const dt = Math.min(0.05, (t - prevTime) / 1000);
+  prevTime = t;
+  requestAnimationFrame(render);
+  if (dlg.open || document.hidden) return;
+  sceneTime += dt;
+  if (anim) advance(dt);
+  if (drift && (sceneTime - drift.start > 0.38 || anim)) drift = null;
+  const time = reduced.matches ? 0 : sceneTime;
+  ctx.setTransform(2, 0, 0, 2, 0, 0);
+  ctx.clearRect(0, 0, 540, 720);
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  for (let i = 0; i < 48; i++) {
+    const p = {
+      x: ((i * 163.54) % 540) + 6 * Math.sin(time + i),
+      y: 720 - ((i * 337.5 + time * (4 + (i % 9))) % 730),
+    };
+    circle(p, (i % 4) * 0.57 + 0.6, '#c4faff55');
+  }
+  const { next, plan } = predict(),
+    aiming = preview && !anim;
+  const shown = anim ? anim.plan : aiming ? plan : first ? W.plan(g, first, null) : null;
+  const polygon = shown?.poly;
+  if (g.echo) {
+    outline(g.echo, '#cb73ff29', '#d1b4ff3d');
+    stroke(g.echo, '#dfa6ff9e', 3, [7, 9]);
+  }
+  if (first && polygon && polygon.length >= 4 && polygon.at(-1) === W.HOME) {
+    outline(polygon, anim?.phase === 'seal' ? '#76fff390' : '#00ffce36', '#8effef3b');
+    stroke(polygon, '#38ffcb', 3);
+  }
+  const floor = ctx.createLinearGradient(0, 586, 0, 705);
+  floor.addColorStop(0, '#00bbf52b');
+  floor.addColorStop(1, '#00a9ff01');
+  ctx.fillStyle = floor;
+  ctx.fillRect(0, W.LINE, W.W, 135);
+  stroke(
+    [
+      { x: 12, y: W.LINE },
+      { x: 528, y: W.LINE },
+    ],
+    '#ff928a',
+    3,
+    [9, 9],
+  );
+  label('DEFEND', 269, W.LINE, 16, '#ffe1c8', '#ad344a');
+  for (let e of g.foes) {
+    if (e.k === 'king' || drift) continue;
+    let d = { x: e.x + e.dx, y: e.y + e.speed },
+      danger = d.y >= W.LINE;
+    let c = danger ? '#ff7561' : '#87ddf997';
+    if (
+      g.power !== 'freeze' &&
+      !(g.mods.includes('drift') && shown?.hits.find((h) => h.id === e.id)?.net)
+    ) {
+      stroke([e, d], c, 2.5, [3, 7]);
+      arrow(e, d, c);
+    }
+  }
+  let pos = origin(),
+    trail = first;
+  if (anim) {
+    pos = anim.pos;
+    trail = anim.trail;
+  }
+  if (trail) {
+    stroke(trail, '#0c416d', 10);
+    stroke(trail, '#ffdf69', 6);
+    stroke(trail, '#fffaca', 2, [3, 10], -time * 40);
+  }
+  if (aiming) {
+    stroke(next, '#04255477', 8);
+    stroke(next, first ? '#a8fff5' : '#fff9ad', 5, [2, 13], -time * 26);
+    if (first) stroke([next.at(-1), W.HOME], '#8affec', 4, [12, 7], -time * 22);
+    for (let p of next.slice(1, -1)) circle(p, 9, '#ffe256', '#fff', 2);
+    const mark = next.at(-1);
+    circle(mark, 14 + Math.sin(time * 4) * 2, '#b0ffff33', 'white', 2.5);
+    circle(mark, 5, '#fff74a');
+    const end = W.at(next[0], next[1], Math.min(1, 81 / W.dist(next[0], next[1])));
+    arrow(next[0], end, 'white');
+  }
+  for (let p of g.buddies) {
+    const yes = shown?.saved.includes(p);
+    let drawPos = position(p, true);
+    let q = { x: drawPos.x, y: drawPos.y + Math.sin(time * 2 + p.x) * 3 };
+    if (yes) circle(q, 43, '#47ffc63b', '#96ff93', 3);
+    bubble(q, 36);
+    sprite(p.id === 6 ? 'star' : p.id, q, 61, Math.sin(time + p.y) * 0.08, 3);
+    if (yes) label(p.id === 6 ? '+3' : 'SAVE', q.x, q.y + 32, 15, '#aaffc5', '#015653');
+  }
+  for (let i = 0; i < g.foes.length; i++) {
+    const e = g.foes[i],
+      h = shown?.hits[i],
+      point = position(e),
+      q = { x: point.x, y: point.y + Math.cos(time * 2.2 + e.id) * 2.6 };
+    const damage = h?.damage || 0,
+      dead = damage >= e.hp,
+      danger = e.y + e.speed >= W.LINE;
+    const r = e.r;
+    if (g.power === 'freeze' && anim?.phase === 'seal') bubble(q, r + 12);
+    if (g.power === 'pulse' && anim?.phase === 'seal') circle(q, r + 14, '#ff642990', '#fff081', 4);
+    if (h?.spikes) circle(q, r + 9, '#ff66443a', '#ff7446', 4);
+    else if (damage) circle(q, r + 6, dead ? '#ffed4036' : '#23fece3d', dead ? '#ffe46c' : '#75faff', 3);
+    sprite(e.k, q, r * 2.3, Math.sin(time * 1.7 + e.id) * 0.055, 8, e.x < 270);
+    const tag = dead ? 'KO' : damage ? e.hp + ' › ' + (e.hp - damage) : String(e.hp);
+    label(
+      tag,
+      q.x,
+      q.y - r + 1,
+      19,
+      dead ? '#ffef63' : 'white',
+      dead ? '#016953' : danger ? '#e32346' : '#b2244b',
+    );
+    if (h?.spikes) label('−1 hull', q.x, q.y + r * 0.85, 16, '#ffe6af', '#ba2445');
+    else if (e.k === 'king')
+      label('Pulse · ' + (3 - ((g.turn - 1) % 3)), q.x, q.y + r - 4, 17, '#fff7b0', '#781a88');
+    else if (danger && !dead && g.power !== 'freeze')
+      label('−' + e.breach, q.x, q.y + r, 17, 'white', '#ce123d');
+  }
+  if (first || anim) {
+    circle(W.HOME, 36, '#61f9ee21', '#8effed', 2);
+    circle(W.HOME, 12, '#baffff7e');
+  }
+  if (!anim) {
+    circle(pos, 49 + 3 * Math.sin(time * 3), '#1fdbff11', '#aafdeb8a', 2);
+  }
+  sprite(
+    'sub',
+    { x: pos.x, y: pos.y + Math.sin(time * 3) * 2 },
+    90,
+    anim?.rot ?? Math.cos(aim) * 0.2,
+    12,
+  );
+  if (aiming && first) {
+    const note =
+      (plan.spikes ? '−' + plan.spikes + ' hull  ·  ' : '') +
+      plan.kills +
+      ' KO' +
+      (plan.saved.length ? '  ·  ' + plan.saved.length + ' saved' : '');
+    label(note, 270, 32, 20, plan.spikes ? '#ffb4a2' : '#c6ffed', '#002947ed');
+  }
+  if (!first && !anim) {
+    label(g.mode === 'daily' ? 'DAILY' : 'LAUNCH', 89, 655, 17, '#ffeb8a', '#003b69ce');
+    label(g.power ? g.power.toUpperCase() : fmt(g.pts) + ' pts', 450, 655, 17, '#b5fffe', '#003b69ce');
+  }
+  fx = fx.filter((f) => {
+    let t = sceneTime - f.start,
+      v = t / f.life;
+    if (v >= 1) return false;
+    ctx.globalAlpha = Math.min(1, (1 - v) * 2.2);
+    let p = { x: f.x + f.velX * t, y: f.y + f.velY * t + (f.text ? 0 : 105 * t * t) };
+    if (f.text) label(f.text, p.x, p.y, 26, f.color, '#012c5fcf');
+    else circle(p, f.size * (1 - v * 0.5), f.color, '#e5fffe', 1);
+    ctx.globalAlpha = 1;
+    return true;
+  });
 }
 
-function action(id, title, gold = false) {
-  return '<button class="action' + (gold ? ' gold' : '') + '" id="' + id + '">' + title + '</button>';
+function fire() {
+  if (busy()) return;
+  const { next, plan } = predict();
+  anim = {
+    phase: first ? 'second' : 'first',
+    plan,
+    route: next,
+    elapsed: 0,
+    trail: first || [W.HOME],
+    pos: origin(),
+    rot: 0,
+    hit: new Set(),
+    part: 1,
+  };
+  sfx(150, 4, 0.32, 0.1);
+  tip(first ? 'Closing the net…' : 'First leg launched…');
+  $('undo').disabled = true;
 }
-function modal(id, html, canClose = true) {
-  cancel();
-  screen = id;
-  $('content').innerHTML =
-    (canClose ? '<button class="x" aria-label="Close" id="close">×</button>' : '') + html;
-  if (!dialog.open) dialog.showModal();
-  dialog.scrollTop = 0;
-  if (canClose) $('close').onclick = resume;
-  audioState();
+function advance(dt) {
+  const an = anim;
+  an.elapsed += dt;
+  if (an.phase === 'seal') {
+    if (an.elapsed > (reduced.matches ? 0.06 : 0.32)) finishTurn(an.next);
+    return;
+  }
+  const f = Math.min(1, an.elapsed / (reduced.matches ? 0.08 : an.phase === 'tow' ? 0.39 : 0.53));
+  const flown = partial(an.route, f);
+  an.pos = flown.at(-1);
+  an.rot = an.pos.x > flown.at(-2).x ? 0.24 : -0.24;
+  an.trail =
+    an.phase === 'first'
+      ? flown
+      : an.phase === 'second'
+        ? [...first, ...flown.slice(1)]
+        : [...first, ...an.next.slice(1), ...flown.slice(1)];
+  if (flown.length > an.part + 1) {
+    an.part++;
+    sfx(600, 1.7);
+    spread(flown.at(-2), '#fff18d');
+  }
+  if (!reduced.matches && Math.random() < 0.7) spread(an.pos, '#92ffef', 1);
+  for (let e of g.foes)
+    if (!an.hit.has(e.id) && W.dist(an.pos, e) < e.r + 18) {
+      an.hit.add(e.id);
+      sfx(170, 0.26, 0.16, 0.12);
+      spread(e, '#ffad52', 8);
+    }
+  if (f < 1) return;
+  if (an.phase === 'first') {
+    first = an.route;
+    anim = null;
+    aim = first.at(-1).x < 270 ? 0.17 : Math.PI - 0.17;
+    preview = true;
+    sync();
+    persist();
+    sfx(460, 1.4);
+    return;
+  }
+  if (an.phase === 'second') {
+    an.next = an.route;
+    an.phase = 'tow';
+    an.route = [an.pos, W.HOME];
+    an.elapsed = 0;
+    sfx(480, 0.33, 0.4);
+    return;
+  }
+  an.phase = 'seal';
+  an.elapsed = 0;
+  sfx(250, 3, 0.25, 0.08);
+}
+function finishTurn(second) {
+  const foes = g.foes.map((e) => ({ ...e })),
+    full = g.energy;
+  if (!reduced.matches) drift = { start: sceneTime, foes, friends: g.buddies.map((p) => ({ ...p })) };
+  const r = W.resolve(g, first, second);
+  for (let [i, h] of r.hits.entries()) {
+    const e = foes[i];
+    if (!h.damage) continue;
+    const sunk = e.hp <= h.damage;
+    spread(e, sunk ? '#ffcf52' : '#6ae2ff', sunk ? 18 : 6);
+    float(e, sunk ? 'KO' : '−' + h.damage, sunk ? '#ffed45' : '#a4fffa');
+  }
+  for (let p of r.saved) {
+    spread(p, '#9aff9d');
+    float(p, p.id === 6 ? '+3 energy' : W.crew[p.id][0], '#7effbd');
+  }
+  if (r.saved.length) sfx(680, 2, 0.28, 0.06, 0.12);
+  if (r.hurt) {
+    sfx(122, 0.33, 0.48, 0.16);
+    if (!reduced.matches)
+      $('tank').animate(
+        [
+          { transform: 'translateX(0)' },
+          { transform: 'translateX(7px)' },
+          { transform: 'translateX(-6px)' },
+          { transform: 'none' },
+        ],
+        { duration: 230 },
+      );
+  }
+  if (g.status === 'won') log.wins++;
+  first = null;
+  anim = null;
+  aim = -1.89;
+  preview = false;
+  sync();
+  persist();
+  if (r.kills >= 3) flash(r.kills + ' sunk!');
+  else if (r.hurt) flash('−' + r.hurt + ' hull');
+  else if (r.blocked) flash('Blocked!');
+  else if (r.saved.length) flash('Rescued!');
+  if (g.status !== 'play') {
+    setTimeout(openState, reduced.matches ? 50 : 840);
+    return;
+  }
+  if (r.saved.some((p) => p.id !== 6)) {
+    let id = r.saved.find((p) => p.id !== 6).id;
+    tip(
+      g.crew.includes(id)
+        ? W.crew[id][0] + ' · ' + W.crew[id][1]
+        : W.crew[id][0] + ' joined! Open Crew to swap.',
+      3000,
+    );
+  } else if (r.hurt)
+    tip(
+      r.breached
+        ? 'Raiders crossed the red line!'
+        : r.spikes
+          ? 'Spikes hit! Net them from a distance.'
+          : 'The Crown Squid released a pulse!',
+      2400,
+    );
+  else if (full < 7 && g.energy >= 7) tip('Freeze ready · Stop their next advance', 2400);
+}
+function reaim() {
+  if (busy()) return;
+  first = null;
+  aim = -1.89;
+  preview = true;
+  sync();
+  persist();
+  sfx(300, 0.45);
+}
+$('undo').onclick = reaim;
+function point(e) {
+  const box = sea.getBoundingClientRect();
+  let x = ((e.clientX - box.left) * 540) / box.width,
+    y = ((e.clientY - box.top) * 720) / box.height,
+    o = origin();
+  if (Math.hypot(x - o.x, y - o.y) < 15 || x < 0 || x > 540 || y < 0 || y > 720) return false;
+  aim = Math.atan2(y - o.y, x - o.x);
+  preview = true;
+  return true;
+}
+sea.onpointerdown = (e) => {
+  if (busy() || pointer !== null || e.button !== 0) return;
+  drift = null;
+  pointer = e.pointerId;
+  sea.setPointerCapture(pointer);
+  point(e);
+};
+sea.onpointermove = (e) => {
+  if (!busy() && (e.pointerId === pointer || (pointer === null && e.pointerType === 'mouse'))) point(e);
+};
+sea.onpointerup = (e) => {
+  if (pointer !== e.pointerId) return;
+  pointer = null;
+  if (!busy() && point(e)) fire();
+};
+sea.onlostpointercapture = sea.onpointercancel = (e) => {
+  if (pointer === e.pointerId) pointer = null;
+};
+document.addEventListener('keydown', (e) => {
+  if (busy() || pointer !== null || (e.target.tagName === 'BUTTON' && ['Enter', ' '].includes(e.key)))
+    return;
+  if (e.key === 'Escape') {
+    first ? reaim() : pause();
+    return;
+  }
+  if (e.key === ' ' || e.key === 'Enter') {
+    e.preventDefault();
+    if (!e.repeat) fire();
+  }
+  if (e.key.startsWith('Arrow')) {
+    e.preventDefault();
+    aim += ('ArrowLeft ArrowUp'.includes(e.key) ? -1 : 1) * (e.shiftKey ? 0.012 : 0.07);
+    preview = true;
+  }
+});
+for (let k of ['freeze', 'pulse'])
+  $(k).onclick = () => {
+    if (busy() || pointer !== null) return;
+    const cost = W.cost(g, k);
+    if (g.energy < cost) {
+      tip(
+        k === 'pulse'
+          ? 'Pulse hits all for 3 · Need ' + cost + ' energy'
+          : 'Freeze stops one advance · Need ' + cost + ' energy',
+        2600,
+      );
+      return;
+    }
+    g.power = g.power === k ? '' : k;
+    sfx();
+    sync();
+    persist();
+    if (g.power)
+      tip(
+        k === 'pulse'
+          ? 'Armed · Deal 3 extra damage to every foe'
+          : 'Armed · Halt movement and boss pulses',
+        2700,
+      );
+  };
+function btn(id, s, gold = false) {
+  return '<button class="action' + (gold ? ' gold' : '') + '" id="' + id + '">' + s + '</button>';
+}
+function row(icon, name, desc) {
+  return '<div class="row">' + img(icon) + '<div><strong>' + name + '</strong>' + desc + '</div></div>';
+}
+function modal(name, html, close = true) {
+  screen = name;
+  pointer = null;
+  $('pane').innerHTML =
+    (close ? '<button class="close" aria-label="Close" id="close">×</button>' : '') + html;
+  if (!dlg.open) dlg.showModal();
+  dlg.scrollTop = 0;
+  if (close) $('close').onclick = resume;
+  soundState();
 }
 function resume() {
-  if (g.done) return finish();
+  if (g.status !== 'play') return openState();
   screen = '';
-  dialog.close();
-  audioState();
-  tip();
-  schedule();
-}
-dialog.oncancel = (e) => {
-  e.preventDefault();
-  if (screen !== 'finish') resume();
-};
-dialog.onclick = (e) => {
-  if (e.target === dialog && screen !== 'finish') resume();
-};
-function start(level = 1, mode = 'trip', existing = false) {
-  g = existing ? save.runs[mode] : R.create(level, mode, today());
-  cancel();
-  paint();
+  dlg.close();
+  sync();
+  soundState();
   persist();
+}
+dlg.oncancel = (e) => {
+  e.preventDefault();
+  if (g.status === 'play') resume();
+};
+dlg.onclick = (e) => {
+  if (e.target === dlg && g.status === 'play') resume();
+};
+function start(mode, s, d = date()) {
+  g = W.create(s ?? (mode === 'daily' ? Number(d.replaceAll('-', '')) : seed()), mode);
+  g.date = d;
+  first = null;
+  aim = -1.89;
+  preview = true;
+  fx = [];
+  drift = null;
   resume();
-  pop(340, 0.28, 0.07, 2.5);
-  if (g.mode === 'trip' && [4, 11].includes(g.level) && !g.turns)
-    tip(
-      g.level === 4 ? 'Pop every bubble by clearing its friend' : 'New friend! Find the pink shells',
-      4000,
-    );
 }
-function map() {
-  const total = Object.values(save.stars).reduce((a, b) => a + b, 0);
-  modal(
-    'map',
-    '<h1>Reef map</h1><p>' +
-      total +
-      ' / 90 stars · ' +
-      R.regions[Math.floor((save.unlocked - 1) / 5)] +
-      '</p><div class="levels">' +
-      Array.from({ length: 30 }, (_, i) => {
-        const l = i + 1,
-          s = save.stars[l] || 0,
-          locked = l > save.unlocked;
-        return (
-          '<button data-level="' +
-          l +
-          '" aria-label="Level ' +
-          l +
-          ', ' +
-          s +
-          ' stars" ' +
-          (locked ? 'disabled' : '') +
-          ' class="' +
-          (l === save.runs.trip?.level ? 'current' : '') +
-          '">' +
-          l +
-          (s ? '<small>' + '★'.repeat(s) + '</small>' : '') +
-          '</button>'
-        );
-      }).join('') +
-      '</div><div class="modes">' +
-      action('daily', 'Daily dive', true) +
-      action('zen', 'Zen mode') +
-      '</div><p>Daily gives you 16 moves. Zen has no limit.</p>',
-  );
-  for (const btn of dialog.querySelectorAll('[data-level]'))
-    btn.onclick = () => {
-      const l = Number(btn.dataset.level),
-        old = save.runs.trip;
-      if (old && !old.done && old.level !== l && old.turns)
-        return modalConfirm(
-          'Start level ' + l + '?',
-          'Your current adventure board will be replaced.',
-          () => start(l),
-          map,
-        );
-      start(l, 'trip', !!(old && !old.done && old.level === l));
-    };
-  for (let mode of ['daily', 'zen'])
-    $(mode).onclick = () => {
-      const old = save.runs[mode];
-      start(1, mode, !!(old && !old.done && (mode === 'zen' || old.day === today())));
-    };
-}
-function modalConfirm(title, sub, yes, no) {
+function confirmNew(mode) {
+  if (!g.turns && !first) return start(mode);
   modal(
     'confirm',
-    '<h1>' + title + '</h1><p>' + sub + '</p>' + action('yes', 'Start', true) + action('no', 'Go back'),
+    '<h1>Leave this run?</h1><p>Starting a new voyage replaces your current dive. Your records stay here.</p>' +
+      btn('yes', 'Start fresh', true) +
+      btn('back', 'Keep playing'),
   );
-  $('yes').onclick = yes;
-  $('no').onclick = no;
+  $('yes').onclick = () => start(mode);
+  $('back').onclick = resume;
 }
-function pause() {
+function chart() {
   modal(
-    'pause',
-    '<h1>Paused</h1><p>' +
-      (g.mode === 'trip'
-        ? R.regions[Math.floor((g.level - 1) / 5)] + ' · Level ' + g.level
-        : g.mode === 'zen'
-          ? 'Zen mode'
-          : 'Daily dive · ' + g.day) +
-      '</p>' +
-      action('resume', 'Resume', true) +
-      action('again', 'Restart round') +
-      action('atlas', 'Map & modes') +
-      action('quiet', 'Music ' + (save.quiet ? 'off' : 'on')) +
-      action('how', 'How to play'),
+    'chart',
+    '<h1>Voyages</h1>' +
+      img('map').replace('<img', '<img class="hero"') +
+      '<h2>' +
+      fmt(g.pts) +
+      ' points · Dive ' +
+      g.stage +
+      '</h2><p>' +
+      (g.mode === 'daily' ? 'Daily · ' + g.date : 'Free voyage') +
+      ' · ' +
+      g.kills +
+      ' sunk · ' +
+      g.rescues +
+      ' saved</p><small>Best ' +
+      fmt(log.best) +
+      ' · Deepest dive ' +
+      log.deep +
+      ' · Wins ' +
+      log.wins +
+      '</small>' +
+      btn('fresh', 'New voyage') +
+      btn('today', 'Daily challenge', true) +
+      '<p>Everyone gets the same seed each day at midnight UTC. Today’s best is ' +
+      fmt(log.daily[date()] || 0) +
+      '.</p>' +
+      btn('back', 'Resume'),
   );
-  $('resume').onclick = resume;
-  $('atlas').onclick = map;
-  $('again').onclick = () =>
-    modalConfirm(
-      'Restart?',
-      'Your score for this round will reset.',
-      () => start(g.level, g.mode),
-      pause,
-    );
-  $('quiet').onclick = () => {
-    save.quiet = !save.quiet;
-    if (!save.quiet) save.muted = false;
-    persist();
-    audioState();
-    pause();
-  };
-  $('how').onclick = help;
+  $('fresh').onclick = () => confirmNew('voyage');
+  $('today').onclick = () => confirmNew('daily');
+  $('back').onclick = resume;
 }
 function help() {
   modal(
     'help',
-    '<h1>How to play</h1>' +
-      [
-        [0, 'Drag to link 3+ matching friends, even diagonally. Slide back to undo a link.'],
-        [
-          1,
-          'Return to your first friend after 4 or more to clear that color. An open chain of 7+ bursts its last tile’s neighbors.',
-        ],
-        [
-          2,
-          'Collect the targets before moves run out. Clear a friend in a bubble to pop it. More spare moves earn more stars.',
-        ],
-        [
-          'bomb',
-          'Tap Bomb, then a tile to clear a 3 × 3 patch. Shuffle mixes the board. Neither costs a move.',
-        ],
-        ['wave', 'Clear 30 friends with chains to charge a free wave. Aim it at any color.'],
-        ['cup', 'From level 8, clear tiles below each trophy to drop it to the bottom.'],
-      ]
-        .map(([icon, t]) => '<div class="explain">' + image(icon) + '<span>' + t + '</span></div>')
-        .join('') +
-      '<p>Need a hint? Tap the light bulb.</p><p>Keyboard players can focus the board, move with arrows, select with Space and clear with Enter. Esc cancels.</p>' +
-      action('got', 'Got it', true),
+    '<h1>Pilot guide</h1><p>Keep raiders above the red line. Defeat the Crown Squid on dive 7.</p>' +
+      row(
+        'sub',
+        '1 · Fire',
+        'Tap a direction, or drag anywhere to aim and release. Walls bounce you. Each leg deals 2 damage per ram.',
+      ) +
+      row(
+        'wave',
+        '2 · Turn',
+        'Aim again from the new position. The sub returns home automatically. The closing rope deals 1 damage. Everything inside the green net takes 3 more.',
+      ) +
+      row(
+        2,
+        'Save a crew',
+        'Touch or surround bubbles. The first three friends join your crew. Swap them between shots. Gold stars refill 3 energy.',
+      ) +
+      row(
+        'dash',
+        'Hold the line',
+        'Arrows show the next advance. Launch twice to finish a turn. Re-aim undoes your first leg for free.',
+      ) +
+      row(
+        'bomb',
+        'Use energy',
+        'Gain 1 per turn, rescue and kill. Arm Freeze to halt the next advance and boss pulse, or Pulse for 3 damage to all. Tap again to cancel.',
+      ) +
+      '<small>Keyboard · Arrows to aim, Shift for precision, Space to fire, Esc to re-aim.</small>' +
+      btn('back', 'Dive in', true),
   );
-  $('got').onclick = resume;
+  $('back').onclick = resume;
 }
-function finish() {
-  const won = g.done === 'won',
-    daily = g.done === 'daily';
-  const title = daily
-    ? 'Dive complete!'
-    : won
-      ? g.level === 30
-        ? 'Reef complete!'
-        : 'Level cleared!'
-      : 'Out of moves';
-  const earned = R.stars(g);
-  const sub = won
-    ? g.moves + ' spare moves · ' + fmt(g.moves * 50) + ' bonus points'
-    : daily
-      ? g.day + ' UTC · Best ' + fmt(save.daily[g.day])
-      : 'Try a loop to clear a whole color.';
+function intel() {
   modal(
-    'finish',
-    '<img class="trophy" alt="" src="assets/' +
-      (daily || won ? 'cup' : '4') +
-      '.webp"><h1>' +
-      title +
-      '</h1>' +
-      (won
-        ? '<div class="stars" aria-label="' +
-          earned +
-          ' stars">' +
-          [1, 2, 3]
+    'intel',
+    '<h1>Sonar</h1><p>' +
+      g.foes.length +
+      ' in range · ' +
+      g.waves.flat().length +
+      ' incoming</p><small>' +
+      W.hazards[g.hazard].join(' · ') +
+      '</small>' +
+      Object.entries(W.types)
+        .map(([k, [name, hp, speed, breach, r, desc]]) =>
+          row(
+            k,
+            name,
+            desc +
+              ' ' +
+              (breach
+                ? breach + ' hull per breach.'
+                : 'Next pulse in ' + (3 - ((g.turn - 1) % 3)) + ' turns.'),
+          ),
+        )
+        .join('') +
+      btn('back', 'Resume', true),
+  );
+  $('back').onclick = resume;
+}
+
+function crew() {
+  modal(
+    'crew',
+    '<h1>Crew & gear</h1><p>' +
+      g.crew.length +
+      ' / 3 aboard · ' +
+      fmt(g.pts) +
+      ' points</p><small>' +
+      (g.roster.length
+        ? 'Tap a crewmate to board or rest. A shield is issued on rescue or at the start of a dive.'
+        : 'Rescue friends by ramming their bubbles or trapping them in your net.') +
+      '</small>' +
+      (g.roster.length
+        ? g.roster
             .map(
               (i) =>
-                '<img alt="" style="opacity:' + (i <= earned ? 1 : 0.22) + '" src="assets/star.webp">',
+                '<button class="pick ' +
+                (g.crew.includes(i) ? 'selected' : '') +
+                '" data-id="' +
+                i +
+                '">' +
+                img(i) +
+                '<div><strong>' +
+                W.crew[i][0] +
+                (g.crew.includes(i) ? ' · Aboard' : '') +
+                '</strong><small>' +
+                W.crew[i][1] +
+                '</small></div></button>',
             )
-            .join('') +
-          '</div>'
+            .join('')
+        : W.crew.map(([n, d], i) => row(i, n, d)).join('')) +
+      (g.mods.length
+        ? '<h2>Equipped</h2>' +
+          g.mods
+            .map((k) => {
+              let [n, d, i] = W.mods[k];
+              return row(i, n, d);
+            })
+            .join('')
         : '') +
-      '<h2>' +
-      fmt(g.score) +
-      ' points</h2><p>' +
-      sub +
-      '</p><p>Longest chain ' +
-      g.bestChain +
-      ' · Loops ' +
-      g.loops +
-      '</p>' +
-      (won && g.level < 30 ? action('next', 'Level ' + (g.level + 1), true) : '') +
-      action('retry', won || daily ? 'Play again' : 'Try again', !won || g.level === 30) +
-      action('atlas', 'Map & modes') +
-      action('share', 'Copy result'),
+      btn('back', 'Resume', true),
+  );
+  for (const b of dlg.querySelectorAll('[data-id]'))
+    b.onclick = () => {
+      let id = +b.dataset.id;
+      if (g.crew.includes(id)) g.crew = g.crew.filter((i) => i !== id);
+      else if (g.crew.length < 3) g.crew.push(id);
+      else {
+        dlg.querySelector('small').textContent = 'Rest one of the three aboard first.';
+        dlg.scrollTop = 0;
+        return;
+      }
+      persist();
+      crew();
+      sfx();
+    };
+  $('back').onclick = resume;
+}
+function pause() {
+  modal(
+    'pause',
+    '<h1>Paused</h1><p>Dive ' +
+      g.stage +
+      ' · ' +
+      fmt(g.pts) +
+      ' points</p>' +
+      btn('back', 'Resume', true) +
+      btn('voyages', 'Voyages & daily') +
+      btn('quiet', 'Music ' + (log.quiet ? 'off' : 'on')) +
+      btn('guide', 'Pilot guide'),
+  );
+  $('back').onclick = resume;
+  $('voyages').onclick = chart;
+  $('guide').onclick = help;
+  $('quiet').onclick = () => {
+    log.quiet = !log.quiet;
+    if (!log.quiet) log.muted = false;
+    persist();
+    soundState();
+    pause();
+  };
+}
+function reward() {
+  modal(
+    'reward',
+    '<h1>Dive ' +
+      g.stage +
+      ' clear!</h1><p>' +
+      g.hp +
+      ' hull · ' +
+      g.energy +
+      ' energy · ' +
+      fmt(g.pts) +
+      ' points</p><small>Pick gear for the rest of your voyage. Riskier routes give 3 energy on entry.</small>' +
+      g.options
+        .map(({ mod, hazard, energy }, i) => {
+          const [name, d, icon] = W.mods[mod];
+          return (
+            '<button class="pick" data-route="' +
+            i +
+            '">' +
+            img(icon) +
+            '<div><strong>' +
+            name +
+            '</strong><small>' +
+            d +
+            '</small><em>' +
+            W.hazards[hazard][0] +
+            (energy ? ' · +3 energy' : '') +
+            '<br>' +
+            W.hazards[hazard][1] +
+            '</em></div></button>'
+          );
+        })
+        .join('') +
+      (g.reroll ? btn('reroll', 'Reroll once per voyage') : '') +
+      '<small>Next · ' +
+      (W.areas[g.stage] || 'Endless') +
+      '</small>',
     false,
   );
-  if ($('next')) $('next').onclick = () => start(g.level + 1);
-  $('retry').onclick = () => start(g.level, g.mode);
-  $('atlas').onclick = map;
-  $('share').onclick = async () => {
+  if (g.reroll)
+    $('reroll').onclick = () => {
+      g.reroll = 0;
+      W.choices(g);
+      persist();
+      reward();
+    };
+  for (let b of dlg.querySelectorAll('[data-route]'))
+    b.onclick = () => {
+      W.choose(g, Number(b.dataset.route));
+      first = null;
+      fx = [];
+      drift = null;
+      preview = true;
+      resume();
+      sfx(270, 2.6, 0.35);
+      flash(W.areas[g.stage - 1] || 'Dive ' + g.stage);
+    };
+}
+function openState() {
+  if (g.status === 'reward') return reward();
+  if (g.status === 'play') return;
+  const won = g.status === 'won';
+  modal(
+    'end',
+    img(won ? 'cup' : 'sub').replace('<img', '<img class="hero"') +
+      '<h1>' +
+      (won ? 'Crown reclaimed!' : 'Hull breached') +
+      '</h1><h2>' +
+      fmt(g.pts) +
+      ' points</h2><p>Dive ' +
+      g.stage +
+      ' · ' +
+      g.turns +
+      ' turns · ' +
+      g.kills +
+      ' sunk<br>' +
+      g.rescues +
+      ' rescues · Best volley ' +
+      g.top +
+      '</p>' +
+      (won ? btn('more', 'Continue into Endless', true) : '') +
+      btn('retry', 'Replay this seed', !won) +
+      btn('fresh', 'New voyage') +
+      btn('copy', 'Copy result'),
+    false,
+  );
+  if (won)
+    $('more').onclick = () => {
+      g.status = 'reward';
+      persist();
+      reward();
+    };
+  $('retry').onclick = () => start(g.mode, g.seed, g.date);
+  $('fresh').onclick = () => start('voyage');
+  $('copy').onclick = async () => {
     const text =
       'Reef Rush · ' +
-      (daily ? 'Daily dive ' + g.day : 'Level ' + g.level) +
+      (g.mode === 'daily' ? g.date : 'Voyage') +
+      ' · Dive ' +
+      g.stage +
       ' · ' +
-      fmt(g.score) +
+      fmt(g.pts) +
       ' points · ' +
-      g.loops +
-      ' loops\nhttps://lizhuolun22206-sketch.github.io/reef-rush/';
+      g.top +
+      ' in one net!\nhttps://lizhuolun22206-sketch.github.io/reef-rush/';
     try {
       await navigator.clipboard.writeText(text);
-      $('share').textContent = 'Copied!';
+      $('copy').textContent = 'Copied!';
     } catch {
-      window.prompt('Copy your score', text);
+      window.prompt('Copy your result', text);
     }
   };
-  if (won || daily) {
-    pop(440, 0.35, 0.09, 2.5);
-    pop(640, 0.48, 0.08, 2, 0.15);
-  } else pop(340, 0.55, 0.09, 0.27);
 }
-for (let [id, fn] of [
-  ['map', map],
-  ['pause', pause],
-  ['help', help],
-])
+for (let [id, fn] of Object.entries({ chart, help, crew, intel, pause }))
   $(id).onclick = () => {
-    if (!busy) fn();
+    if (!busy() && pointer === null) fn();
   };
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) {
     music.pause();
-    if (!dialog.open && !busy && !g.done) pause();
-  } else audioState();
+    pointer = null;
+    if (!busy()) pause();
+  } else soundState();
 });
-window.addEventListener('keydown', (e) => {
-  if (!dialog.open && !busy && e.key === 'Escape' && e.target !== board) {
-    if (path.length || tool) cancel();
-    else pause();
-  }
-});
-paint();
+sync();
 persist();
-if (g.done) finish();
-else schedule();
+requestAnimationFrame(render);
+openState();

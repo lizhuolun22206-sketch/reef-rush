@@ -1,72 +1,91 @@
-const assert = require('node:assert/strict');
-const R = require('../rules.js');
-
-function value(g, path, tool) {
-  const hit = R.preview(g, path, tool);
-  return g.goals.reduce((total, [id, n]) => {
-    if (id === 7)
-      return (
-        total + hit.filter((i) => g.board.some((v, j) => v === 7 && j < i && i % 7 === j % 7)).length * 3
-      );
-    const matching = hit.filter((i) => (id === 6 ? g.foam.includes(i) : g.board[i] === id));
-    return total + Math.min(n, matching.length) * (id === 6 ? 3 : 1);
-  }, 0);
-}
-function step(g) {
-  const p = R.hint(g);
-  const best = (tool) =>
-    R.cells
-      .filter((i) => g.board[i] !== 7)
-      .map((i) => [i])
-      .sort((a, b) => value(g, b, tool) - value(g, a, tool))[0];
-  if (g.charge === 30 && value(g, best('wave'), 'wave')) return R.play(g, best('wave'), 'wave');
-  if (g.bombs && g.moves <= 4 && value(g, best('bomb'), 'bomb')) return R.play(g, best('bomb'), 'bomb');
-  if (!value(g, p) && g.shuffles) return R.play(g, [], 'shuffle');
-  return R.play(g, p);
-}
-function check(g) {
-  assert.equal(g.board.length, 49);
-  assert.ok(g.board.every((i) => Number.isInteger(i) && ((i >= 0 && i < g.colors) || i === 7)));
-  assert.equal(g.foam.length, g.goals.find(([id]) => id === 6)?.[1] || 0);
-  assert.equal(g.board.filter((i) => i === 7).length, g.goals.find(([id]) => id === 7)?.[1] || 0);
-  assert.ok(g.done || R.possible(g));
-}
-for (let level = 1; level <= 30; level++) {
-  const g = R.create(level);
-  check(g);
-  for (let n = 0; !g.done && n < 40; n++) {
-    assert.ok(step(g));
-    check(g);
+const W = require('../rules.js');
+function bot(g, n, style) {
+  let best = -1e4,
+    a,
+    b;
+  for (let i = 0; i < n; i++) {
+    const A = W.leg(null, -Math.PI * 0.94 + (Math.PI * 0.89 * i) / n);
+    for (let j = 0; j < n * 2; j++) {
+      const B = W.leg(A, (Math.PI * j) / n),
+        p = W.plan(g, A, B);
+      let v = p.kills * 2 + p.saved.length * (style === 'rescue' ? 10 : 3) - p.spikes * 7;
+      p.hits.forEach((h, k) => {
+        let e = g.foes[k];
+        v +=
+          Math.min(e.hp, h.damage) *
+          (style === 'ram' ? (h.arc ? 1 : 0.4) : style === 'net' ? (h.net ? 1 : 0.5) : 1);
+        if (e.hp > h.damage && e.y + e.speed > W.LINE) v -= 8;
+      });
+      if (v > best) {
+        best = v;
+        a = A;
+        b = B;
+      }
+    }
   }
-  assert.equal(g.done, 'won', 'Solve level ' + level);
+  return [a, b];
 }
-const g = R.create(),
-  before = structuredClone(g);
-for (const p of [[], [1], [14, 22], [1, 2, 3], [14, 22, 14], [14, 22, 23, 14], [1, 100, 88]])
-  assert.equal(R.play(g, p), undefined);
-assert.deepEqual(g, before);
-g.board.fill(1);
-assert.equal(R.play(g, [0, 1, 8, 7, 0]).hit.length, 49);
-assert.equal(g.loops, 1);
-assert.equal(g.charge, 30);
-assert.ok(R.play(g, [0], 'wave'));
-assert.equal(g.charge, 0);
-const daily = R.create(1, 'daily', '2026-12-31');
-assert.deepEqual(daily, R.create(1, 'daily', '2026-12-31'));
-while (!daily.done) {
-  R.play(daily, R.hint(daily));
-  check(daily);
+
+const assert = require('node:assert/strict');
+for (let i = 0; i < 500; i++) {
+  const a = W.leg(null, (i * Math.PI) / 250),
+    b = W.leg(a, i * 0.7561);
+  for (const [path, fuel] of [
+    [a, 602],
+    [b, 462],
+  ]) {
+    const length = path.slice(1).reduce((s, p, k) => s + W.dist(p, path[k]), 0);
+    assert.ok(Math.abs(length - fuel) < 0.001);
+    for (let p of path) assert.ok(p.x >= 26.999 && p.x <= 513.001 && p.y >= 29.999 && p.y <= 657.001);
+  }
 }
-assert.equal(daily.turns, 16);
-assert.equal(daily.done, 'daily');
-const zen = R.create(1, 'zen');
-for (let n = 0; n < 100; n++) {
-  R.play(zen, R.hint(zen));
-  check(zen);
+for (let [n, style, choice] of [
+  [6, 'net', 0],
+  [4, 'ram', 1],
+  [9, 'rescue', 2],
+]) {
+  const g = W.create(42);
+  for (let t = 0; t < 80; t++) {
+    if (g.status !== 'play' && !W.choose(g, choice)) break;
+    const [a, b] = bot(g, n, style),
+      before = structuredClone(g),
+      p = W.plan(g, a, b);
+    assert.deepEqual(g, before);
+    const r = W.resolve(g, a, b);
+    assert.equal(p.kills, r.kills);
+    assert.equal(p.saved.length, r.saved.length);
+    assert.ok(g.energy >= 0 && g.energy <= 12 && g.crew.length <= 3 && g.hp <= g.max);
+  }
+  assert.equal(g.status, 'won');
+  console.log(style, g.pts, 'points, hull', g.hp);
 }
-assert.equal(zen.done, '');
-const lose = R.create(8);
-lose.moves = 1;
-R.play(lose, R.hint(lose));
-assert.equal(lose.done, 'lost');
-console.log('Passed 30 adventure routes, invalid paths, loops, wave, daily, Zen and loss.');
+const daily = W.create(20261231, 'daily');
+assert.deepEqual(daily, W.create(20261231, 'daily'));
+const a = W.leg(null, -1.9),
+  b = W.leg(a, 0.2);
+daily.energy = 12;
+daily.power = 'pulse';
+assert.ok(W.plan(daily, a, b).hits.every((hit) => hit.damage >= 3));
+W.resolve(daily, a, b);
+assert.equal(daily.power, '');
+const freeze = W.create(91);
+freeze.waves = []; freeze.buddies = [];
+freeze.foes = [{ ...freeze.foes[0], k: 'king', hp: 100 }];
+freeze.turn = 3;
+freeze.energy = 12;
+freeze.power = 'freeze';
+W.resolve(freeze, a, b);
+assert.equal(freeze.hp, 9);
+freeze.turn = 6;
+W.resolve(freeze, a, b);
+assert.equal(freeze.hp, 7);
+const lose = W.create(77);
+lose.foes.forEach((e) => {
+  e.y = 580;
+  e.hp = 50;
+  e.breach = 2;
+});
+W.resolve(lose, a, b);
+assert.equal(lose.status, 'lost');
+console.log('Geometry, three complete voyages, previews, daily seed, powers, boss and loss passed.');
+

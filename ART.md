@@ -25,3 +25,16 @@ Design a polished standalone 3D cartoon puzzle game logo on a transparent backgr
 ### Bomb, shuffle, wave, star, map and cup sprites in assets/
 
 A professional game inventory icon sprite sheet. Wide 3:2 ratio with 6 big isolated 3D objects arranged in three columns and two rows, entirely TRANSPARENT background, no labels. Each object is a separate equally sized colorful bright polished 3D puffy toy, very shiny, with crisp edges, specular highlights and rim lighting, top left light, bold cartoon silhouette, front view. Separate each object with generous padding, inside its own square cell. Top row LEFT a round dark indigo cartoon bomb with bright orange sparking short fuse and yellow star printed on its side, MIDDLE two fat curved chunky glossy arrows chasing each other in a circle one bright lime green and one yellow, RIGHT curling tropical turquoise blue ocean wave with white foamy crest. Bottom row LEFT a shiny plump five pointed gold star achievement icon, MIDDLE a tiny rolled parchment treasure map with red dotted trail to a red X and miniature palm tree, RIGHT a polished orange gold trophy with two handles on a dark blue foot with star embossed on it. Clean ultra-premium cute 3D mobile game power ups. No background, no drop shadows, no text, no borders, no faces.
+
+## Wake Raiders
+
+The submarine, raiders and sunken temple were created with the built-in image generator. The game draws individual transparent sprites over the arena using Canvas 2D. Wall reflections, the closing polygon, dotted previews, animated movement, damage indicators and particles are calculated at runtime.
+
+### Fleet sprite sheet
+
+A three-column, two-row transparent sheet of polished, colorful 3D vinyl toys with chubby proportions, soft rim lighting and distinct silhouettes. A yellow mini submarine with a robot pilot, red piranha, spiky orange pufferfish, helmeted mechanical fish, purple squid monarch with a gold crown and green racing shark. Keep subjects centered, isolated, separated and readable at small sizes.
+
+### Temple arena
+
+Portrait 3:4 top-down view of a sunken ocean temple. Keep the middle open with dark teal water and a faint circular compass carved into the floor. Narrow outer walls of broken stone, tiny golden nautical details, rounded coral, sponges and branching seaweed catch the light at the corners. No characters or interface elements.
+
