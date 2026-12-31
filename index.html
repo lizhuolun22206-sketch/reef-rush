@@ -10,15 +10,49 @@
     />
     <meta name="theme-color" content="#043163" />
     <link rel="icon" href="assets/sub.webp" />
-    <link rel="stylesheet" href="style.css?quest=2" />
-    <script defer src="missions.js?quest=2"></script>
-    <script defer src="rules.js?quest=2"></script>
-    <script defer src="game.js?quest=2"></script>
+    <link rel="stylesheet" href="style.css?port=3" />
+    <script defer src="missions.js?port=3"></script>
+    <script defer src="rules.js?port=3"></script>
+    <script defer src="game.js?port=3"></script>
+    <script defer src="harbor.js?port=3"></script>
   </head>
   <body>
     <div class="water"></div>
     <div id="bubbles"></div>
-    <main>
+
+    <section id="harbor" aria-label="Home port">
+      <div class="baybar">
+        <button id="captain" aria-label="Captain’s log"></button>
+        <button id="wallet" aria-label="Coins and shipyard"></button>
+        <button id="settings" aria-label="Settings">
+          <svg viewBox="0 0 32 32">
+            <g stroke="white" stroke-width="4.5">
+              <circle cx="16" cy="16" r="9" fill="none" />
+              <path d="M16 4v2m0 20v2M4 16h2m20 0h2M7 7l2 2m14 14 2 2M7 25l2-2M23 9l2-2" />
+            </g>
+          </svg>
+        </button>
+      </div>
+      <img class="brand" src="assets/logo.webp" alt="Reef Rush" />
+      <div id="lagoon">
+        <div class="ripples"></div>
+        <button id="flagship" aria-label="Change submarine"></button>
+      </div>
+      <div id="friends"></div>
+      <button id="gift" class="event"><img src="assets/chest.webp" alt="" />Gifts</button>
+      <button id="jobs" class="event"><img src="assets/cup.webp" alt="" />Goals</button>
+      <div class="launch">
+        <button id="play"></button>
+        <div id="saveInfo" role="status"></div>
+      </div>
+      <div class="piers">
+        <button id="atlas"><img src="assets/map.webp" alt="" />Map</button>
+        <button id="yard"><img src="assets/ship1.webp" alt="" />Shipyard</button>
+        <button id="album"><img src="assets/2.webp" alt="" />Friends</button>
+        <button id="modes"><img src="assets/wave.webp" alt="" />Modes</button>
+      </div>
+    </section>
+    <main hidden>
       <header>
         <img id="logo" src="assets/logo.webp" alt="Reef Rush" />
         <nav>

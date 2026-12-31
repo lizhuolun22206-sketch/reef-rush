@@ -47,9 +47,11 @@ const date = () => new Date().toISOString().slice(0, 10);
 const seed = () => Math.floor(Math.random() * 2147483647);
 const fmt = (n) => n.toLocaleString('en-US');
 const key = 'reef-wake-1';
+let previousSave = null;
 let log = { daily: {}, best: 0, deep: 0, wins: 0, muted: false, quiet: false };
 try {
-  Object.assign(log, JSON.parse(localStorage.getItem(key)) || {});
+  previousSave = localStorage.getItem(key);
+  Object.assign(log, JSON.parse(previousSave) || {});
 } catch {}
 document.body.classList.toggle('still', !!log.calm);
 log.medals ??= {};
@@ -85,11 +87,14 @@ let prevTime = 0,
   sceneTime = 0,
   previewCache = null;
 const origin = () => (first ? first.at(-1) : W.HOME);
-const busy = () => !!anim || g.status !== 'play' || dlg.open;
+let atHome = true;
+const busy = () => atHome || !!anim || g.status !== 'play' || dlg.open;
 function persist() {
+  settle();
   log.first = first;
   log.run = g;
   if (!g.mission) {
+    log.sails[g.mode] = { g, first };
     log.classic = g;
     log.oldFirst = first;
   }
@@ -100,17 +105,13 @@ function persist() {
       log.medals[g.stage] = Math.max(log.medals[g.stage] || 0, Missions.stars(g));
       log.unlocked = Math.min(15, Math.max(log.unlocked, g.stage + 1));
     }
-    try {
-      localStorage.setItem(key, JSON.stringify(log));
-    } catch {}
+    saveLog();
     return;
   }
   log.best = Math.max(log.best, g.pts);
   log.deep = Math.max(log.deep, g.stage);
   if (g.mode === 'daily') log.daily[g.date] = Math.max(log.daily[g.date] || 0, g.pts);
-  try {
-    localStorage.setItem(key, JSON.stringify(log));
-  } catch {}
+  saveLog();
 }
 for (let i = 0; i < 21; i++) {
   const el = document.createElement('i'),
@@ -383,7 +384,7 @@ function render(t) {
   const dt = Math.min(0.05, (t - prevTime) / 1000);
   prevTime = t;
   requestAnimationFrame(render);
-  if (dlg.open || document.hidden) return;
+  if (atHome || dlg.open || document.hidden) return;
   sceneTime += dt;
   if (anim) advance(dt);
   if (drift && (sceneTime - drift.start > 0.38 || anim)) drift = null;
@@ -834,12 +835,25 @@ function modal(name, html, close = true) {
   pointer = null;
   $('pane').innerHTML =
     (close ? '<button class="close" aria-label="Close" id="close">×</button>' : '') + html;
+
+  if (!atHome && ['result', 'reward', 'end', 'pause', 'map'].includes(name)) {
+    $('pane').insertAdjacentHTML('beforeend', btn('home', 'Home port'));
+    $('home').onclick = showHome;
+    if (name === 'pause') $('back').after($('home'));
+    if (['result', 'reward', 'end'].includes(name) && g.earned && g.paidDive === g.stage) {
+      ($('pane').querySelector('.medals') || $('pane').querySelector('h1')).insertAdjacentHTML(
+        'afterend',
+        receipt(),
+      );
+    }
+  }
   if (!dlg.open) dlg.showModal();
   dlg.scrollTop = 0;
   if (close) $('close').onclick = resume;
   soundState();
 }
 function resume() {
+  if (atHome) return showHome();
   if (g.status !== 'play') return openState();
   screen = '';
   dlg.close();
@@ -849,12 +863,13 @@ function resume() {
 }
 dlg.oncancel = (e) => {
   e.preventDefault();
-  if (g.status === 'play') resume();
+  if (atHome || g.status === 'play') resume();
 };
 dlg.onclick = (e) => {
-  if (e.target === dlg && g.status === 'play') resume();
+  if (e.target === dlg && (atHome || g.status === 'play')) resume();
 };
 function start(mode, s, d = date()) {
+  enterGame();
   guidance = null;
   g = W.create(s ?? (mode === 'daily' ? Number(d.replaceAll('-', '')) : seed()), mode);
   g.date = d;
@@ -869,7 +884,7 @@ function confirmNew(mode) {
   if (!g.turns && !first) return start(mode);
   modal(
     'confirm',
-    '<h1>Leave this run?</h1><p>Starting a new voyage replaces your current dive. Your records stay here.</p>' +
+    '<h1>Leave this run?</h1><p>Restarting replaces this run. Your records stay here.</p>' +
       btn('yes', 'Start fresh', true) +
       btn('back', 'Keep playing'),
   );
@@ -901,15 +916,15 @@ function classicChart() {
       ' · Wins ' +
       log.wins +
       '</small>' +
-      btn('fresh', 'New voyage') +
-      btn('today', 'Daily challenge', true) +
+      btn('fresh', 'Restart this run') +
+      btn('today', 'Level map & modes', true) +
       '<p>Everyone gets the same seed each day at midnight UTC. Today’s best is ' +
       fmt(log.daily[date()] || 0) +
       '.</p>' +
       btn('back', 'Resume'),
   );
-  $('fresh').onclick = () => confirmNew('voyage');
-  $('today').onclick = () => confirmNew('daily');
+  $('fresh').onclick = () => confirmNew(g.mode);
+  $('today').onclick = levelMap;
   $('back').onclick = resume;
 }
 function help() {
@@ -1044,12 +1059,12 @@ function pause() {
       fmt(g.pts) +
       ' points</p>' +
       btn('back', 'Resume', true) +
-      btn('voyages', 'Voyages & daily') +
+      btn('voyages', 'Modes & records') +
       btn('quiet', 'Music ' + (log.quiet ? 'off' : 'on')) +
       btn('guide', 'Pilot guide'),
   );
   $('back').onclick = resume;
-  $('voyages').onclick = chart;
+  $('voyages').onclick = classicChart;
   $('guide').onclick = help;
   $('quiet').onclick = () => {
     log.quiet = !log.quiet;
@@ -1142,7 +1157,7 @@ function openState() {
       '</p>' +
       (won ? btn('more', 'Continue into Endless', true) : '') +
       btn('retry', 'Replay this seed', !won) +
-      btn('fresh', 'New voyage') +
+      btn('fresh', g.mode === 'daily' ? 'Return to Voyage' : 'New voyage') +
       btn('copy', 'Copy result'),
     false,
   );
@@ -1158,7 +1173,7 @@ function openState() {
   levels.onclick = levelMap;
   $('pane').append(levels);
   $('retry').onclick = () => start(g.mode, g.seed, g.date);
-  $('fresh').onclick = () => start('voyage');
+  $('fresh').onclick = () => (g.mode === 'daily' ? playMode('voyage') : start('voyage'));
   $('copy').onclick = async () => {
     const text =
       'Reef Rush · ' +
@@ -1184,7 +1199,7 @@ for (let [id, fn] of Object.entries({ chart, help, crew, intel, pause }))
   };
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) {
-    if (g.race) persist();
+    if (g.race && !atHome) persist();
     music.pause();
     pointer = null;
     if (!busy()) pause();
@@ -1474,6 +1489,7 @@ function raceFrame(dt, t) {
 }
 
 function launchLevel(n, brief = true) {
+  enterGame();
   for (const a of $('flash').getAnimations()) a.cancel();
   if (n > log.unlocked || n < 1) return;
   log.previous = null;
@@ -1557,71 +1573,18 @@ function levelMap() {
       total +
       ' / 45 stars</p>' +
       grid +
-      (g.mission ? '' : btn('continueStory', 'Resume campaign', true)) +
+      (g.mission ? '' : btn('continueStory', 'Play campaign', true)) +
       '<div class="pair">' +
       btn('classic', 'Voyage') +
       btn('day', 'Daily') +
-      '</div><small>Voyage and Daily share a separate run slot.</small>' +
+      '</div><small>Each mode saves your progress separately.</small>' +
       btn('back', 'Back'),
-    g.status === 'play',
+    atHome || g.status === 'play',
   );
-  for (let b of dlg.querySelectorAll('[data-n]'))
-    b.onclick = () => {
-      let n = +b.dataset.n;
-      if (g.mission && n === g.stage && g.status === 'play') {
-        resume();
-        return;
-      }
-      launchLevel(n);
-    };
-  if ($('continueStory'))
-    $('continueStory').onclick = () => {
-      if (!log.story) return launchLevel(1);
-      g = log.story;
-      first = log.storyFirst;
-      guidance = null;
-      fx = [];
-      drift = null;
-      resume();
-    };
-  $('classic').onclick = () => {
-    if (log.classic) {
-      g = log.classic;
-      first = log.oldFirst;
-      guidance = null;
-      drift = null;
-      fx = [];
-      if (g.status === 'play') {
-        resume();
-        classicChart();
-      } else openState();
-    } else {
-      start('voyage');
-      help();
-    }
-  };
-  $('day').onclick = () => {
-    if (log.classic?.mode === 'daily' && log.classic.date === date()) {
-      g = log.classic;
-      first = log.oldFirst;
-      guidance = null;
-      fx = [];
-      drift = null;
-      resume();
-      return;
-    }
-    if (log.classic?.turns && log.classic.status === 'play') {
-      modal(
-        'replace',
-        '<h1>Start Daily?</h1><p>This replaces the active voyage. Campaign stars stay safe.</p>' +
-          btn('yes', 'Start daily', true) +
-          btn('back', 'Back'),
-        false,
-      );
-      $('yes').onclick = () => start('daily');
-      $('back').onclick = levelMap;
-    } else start('daily');
-  };
+  for (let b of dlg.querySelectorAll('[data-n]')) b.onclick = () => campaign(+b.dataset.n);
+  if ($('continueStory')) $('continueStory').onclick = () => campaign();
+  $('classic').onclick = () => playMode('voyage');
+  $('day').onclick = () => playMode('daily');
   $('back').onclick = resume;
 }
 function rewind() {
@@ -1742,7 +1705,3 @@ $('goal').onclick = () => {
 $('restart').onclick = () => {
   if (!busy()) launchLevel(g.stage, false);
 };
-sync();
-persist();
-requestAnimationFrame(render);
-openState();

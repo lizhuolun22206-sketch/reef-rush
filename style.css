@@ -945,3 +945,531 @@ button:disabled {
 .still * {
   transition: none !important;
 }
+
+/* Home port */
+#harbor {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  background: url(assets/harbor.webp) center center/cover;
+  --deck: min(96vw, 84dvh, 740px);
+  --boat: min(33dvh, 52vw, 370px);
+  --edge: clamp(10px, 3.4vmin, 40px);
+  font-size: clamp(15px, 2.7dvh, 27px);
+}
+#harbor:before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(transparent 65%, #04296244 82%, #041f54bd);
+}
+.baybar,
+.piers,
+.launch,
+.brand,
+#lagoon,
+.event,
+.pal {
+  position: absolute;
+}
+.baybar {
+  top: max(env(safe-area-inset-top), var(--edge));
+  left: var(--edge);
+  right: var(--edge);
+  display: flex;
+  align-items: center;
+  gap: 0.66em;
+  z-index: 2;
+}
+#captain,
+#wallet,
+#settings {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35em;
+  padding: 0.16em 0.78em 0.16em 0.25em;
+  border: 2px solid #9bfaff;
+  border-radius: 2.8em;
+  box-shadow: var(--rim);
+  background: linear-gradient(#0860a6, #063677);
+}
+#captain {
+  margin-right: auto;
+  text-align: left;
+  line-height: 1.1;
+}
+#captain img {
+  width: 2.65em;
+  height: 2.65em;
+}
+#captain span {
+  display: block;
+  background: #031f5aa6;
+  border-radius: 1em;
+  color: #ffec75;
+  padding: 0.1em 0.6em;
+  margin-top: 0.12em;
+  text-align: center;
+  font-size: 0.72em;
+}
+#wallet {
+  font-size: 1.14em;
+  min-width: 4.3em;
+  padding: 0.19em 0.62em 0.19em 0.28em;
+}
+.money {
+  display: inline-flex;
+  gap: 0.3em;
+  align-items: center;
+  white-space: nowrap;
+}
+.money i {
+  background: linear-gradient(145deg, #ff9e04, #ffdf17 65%, #fff26e);
+  color: #ed8106;
+  font-style: normal;
+  text-shadow: 0 1px #fff287;
+  border-radius: 50%;
+  border: 0.11em solid #fff19c;
+  width: 1.35em;
+  height: 1.35em;
+  display: inline-grid;
+  place-content: center;
+  box-shadow:
+    inset 0 0.1em 0.09em #b55700,
+    0 0.11em #c46200,
+    0 0.15em 0.18em #02225488;
+}
+#settings {
+  height: 2.55em;
+  width: 2.55em;
+  padding: 0;
+  background: var(--blue);
+}
+#settings svg {
+  width: 75%;
+  height: 75%;
+  stroke-linecap: round;
+}
+.brand {
+  width: min(62vw, 46dvh, 600px);
+  top: 1.3%;
+  left: 50%;
+  translate: -50% 0;
+  filter: drop-shadow(0 0.24em 0.18em #00367770);
+}
+#lagoon {
+  left: 50%;
+  top: 50%;
+  translate: -50% -50%;
+  width: var(--boat);
+  height: var(--boat);
+}
+#flagship,
+#flagship img {
+  width: 100%;
+  height: 100%;
+}
+#flagship {
+  position: relative;
+  animation: bob 3.8s ease-in-out infinite;
+  filter: drop-shadow(0 10px 6px #02397855);
+}
+.ripples,
+.ripples:after,
+.pal:before {
+  content: '';
+  position: absolute;
+  inset: 74% -8% 5%;
+  border-radius: 50%;
+  background: radial-gradient(ellipse, #033971bf 15%, #04c7cdd9 49%, #beffffb0 64%, transparent 69%);
+  border: 2px solid #a1fffacc;
+  box-shadow: 0 0 8px #72fff5;
+}
+.ripples:after {
+  inset: -2%;
+  background: transparent;
+  animation: ripple 3s infinite;
+}
+@keyframes ripple {
+  to {
+    transform: scale(1.46, 1.5);
+    opacity: 0;
+  }
+}
+@keyframes bob {
+  0%,
+  100% {
+    translate: 0 1%;
+  }
+  50% {
+    translate: 0 -3%;
+    rotate: 2deg;
+  }
+}
+.pal {
+  width: calc(var(--boat) * 0.31);
+  top: 50%;
+  left: 50%;
+  translate: -50% -50%;
+}
+.pal img {
+  position: relative;
+  width: 100%;
+  animation: bob 2.5s ease-in-out infinite;
+  animation-delay: calc(-0.38s * var(--i));
+}
+.pal0 {
+  margin-left: calc(var(--boat) * -0.61);
+  top: 56%;
+}
+.pal1 {
+  margin-left: calc(var(--boat) * 0.61);
+  top: 55%;
+}
+.pal2 {
+  margin-left: calc(var(--boat) * -0.86);
+  top: 60%;
+}
+.pal3 {
+  margin-left: calc(var(--boat) * 0.86);
+  top: 61%;
+}
+.pal4 {
+  margin-left: calc(var(--boat) * -0.55);
+  top: 45%;
+}
+.pal5 {
+  margin-left: calc(var(--boat) * 0.55);
+  top: 44%;
+}
+.event,
+.piers button {
+  text-shadow:
+    0 0.12em #002955,
+    0 0 0.16em #002955,
+    0 0.05em 0.26em #002955;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+.event {
+  top: 41%;
+  width: min(18vw, 15dvh);
+  translate: 0 -50%;
+  font-size: 1.1em;
+}
+.event img,
+.piers img {
+  width: 100%;
+  filter: drop-shadow(0 0.18em 0.1em #00224a8c);
+  margin-bottom: -0.08em;
+}
+#gift {
+  left: 6%;
+}
+#jobs {
+  right: 6%;
+}
+.notice:after {
+  content: '!';
+  display: grid;
+  place-items: center;
+  position: absolute;
+  right: 5%;
+  top: 4%;
+  width: 1.12em;
+  height: 1.12em;
+  background: linear-gradient(#ff8174, #f92016);
+  border-radius: 50%;
+  border: 2px solid white;
+  box-shadow: 0 2px #9e1803;
+  text-shadow: 0 1px #b50000;
+}
+.launch {
+  top: 73%;
+  translate: -50% -50%;
+  left: 50%;
+  width: min(74vw, 43dvh, 440px);
+}
+#play {
+  width: 100%;
+  border: 0.15em solid #fffac2;
+  border-radius: 5em;
+  background: linear-gradient(#fff787, #ffd02f 45%, #ffa316 52%, #ffbf12);
+  color: #81320a;
+  box-shadow:
+    inset 0 0.14em 0.12em white,
+    inset 0 -0.14em 0.22em #f98404,
+    0 0.23em #d46006,
+    0 0.36em #863702,
+    0 0.6em 0.6em #002b6077;
+  text-shadow: 0 0.06em #ffed78;
+  padding: 0.23em 0.25em 0.42em;
+}
+#play strong {
+  display: block;
+  font-size: clamp(26px, 5.4dvh, 60px);
+  font-weight: 700;
+}
+#play span {
+  font-size: 0.9em;
+  display: block;
+}
+#saveInfo:not(:empty) {
+  position: absolute;
+  top: 118%;
+  width: 100%;
+  background: #982822;
+  border-radius: 1em;
+  padding: 5px;
+  font-size: 14px;
+}
+.piers {
+  bottom: max(3.2%, env(safe-area-inset-bottom));
+  left: 50%;
+  translate: -50% 0;
+  width: var(--deck);
+  display: flex;
+  justify-content: space-around;
+  align-items: end;
+}
+.piers:before {
+  content: '';
+  position: absolute;
+  inset: 36% 0 -10%;
+  background: linear-gradient(#0b83bbc9, #033679d9);
+  box-shadow: var(--rim);
+  border: 2px solid #70edffd6;
+  border-radius: 4em;
+}
+.piers button {
+  position: relative;
+  width: 23%;
+}
+.piers img {
+  width: min(17vw, 10.6dvh, 110px);
+}
+.piers button:nth-child(2) img {
+  width: min(18vw, 11.4dvh, 118px);
+}
+.still *,
+.still :after {
+  animation: none !important;
+}
+#payment,
+.funds {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: #ffe86f;
+  justify-content: center;
+  font-size: 18px;
+}
+#payment img {
+  width: 38px;
+}
+.showcase {
+  background: radial-gradient(ellipse, #5df7ff77, transparent 70%);
+  width: 85%;
+}
+.showcase img {
+  width: clamp(78px, 19dvh, 180px);
+  margin: auto;
+  animation: bob 3s infinite;
+}
+.fleet,
+.days {
+  display: grid;
+  width: 100%;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+.fleet button,
+.days div,
+.contract {
+  background: #00245e87;
+  border: 2px solid #42a3db;
+  border-radius: 17px;
+  padding: 6px;
+  font-size: 16px;
+}
+.fleet img {
+  height: clamp(44px, 9.6dvh, 90px);
+  margin: auto;
+}
+.fleet [aria-pressed='true'],
+.days .today {
+  background: linear-gradient(#26d7ea, #076fb0);
+  border-color: #ffeb76;
+  box-shadow: inset 0 0 9px #fffb98;
+}
+.days {
+  grid-template-columns: repeat(4, 1fr);
+}
+.days div {
+  padding: 8px 2px;
+  line-height: 1.6;
+}
+.days div:last-child {
+  grid-column: span 2;
+}
+.contract {
+  display: flex;
+  align-items: center;
+  text-align: left;
+  width: 100%;
+  gap: 10px;
+  padding: 9px;
+  font-size: 17px;
+}
+.contract img {
+  width: 48px;
+}
+.contract small {
+  font-size: 14px;
+  margin-top: 4px;
+}
+.contract.away img {
+  filter: saturate(0.1);
+}
+.contract .action {
+  font-size: 15px;
+  width: auto;
+  min-width: 64px;
+  margin-left: auto;
+  padding: 9px;
+  flex-shrink: 0;
+}
+@media (max-aspect-ratio: 1/1) {
+  #harbor {
+    background-image: url(assets/port.webp);
+    font-size: clamp(14px, 4.5vw, 23px);
+    --boat: min(45vw, 31dvh);
+    --deck: min(96vw, 70dvh);
+  }
+  .brand {
+    top: 11%;
+    width: min(76vw, 38dvh);
+  }
+  .event {
+    top: 38%;
+    width: min(18vw, 11dvh);
+    font-size: 1em;
+  }
+  #gift {
+    left: 2%;
+  }
+  #jobs {
+    right: 2%;
+  }
+  #lagoon {
+    top: 51%;
+  }
+  .launch {
+    top: 71%;
+  }
+  .piers {
+    bottom: max(5%, env(safe-area-inset-bottom));
+  }
+  .baybar {
+    gap: 0.42em;
+  }
+  #play strong {
+    font-size: min(10vw, 5.5dvh);
+  }
+  .pal2,
+  .pal3 {
+    top: 58%;
+  }
+  .pal4,
+  .pal5 {
+    top: 47%;
+  }
+}
+@media (max-height: 530px) and (orientation: landscape) {
+  .piers {
+    left: auto;
+    right: 3%;
+    translate: 0 0;
+    width: 28vw;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    bottom: 8%;
+    gap: 3dvh 0;
+  }
+  .piers:before {
+    inset: 9% 0 -8%;
+    border-radius: 1.6em;
+  }
+  .piers button {
+    width: 100%;
+  }
+  .event {
+    width: 14dvh;
+    top: 34%;
+  }
+  #jobs {
+    right: 9%;
+  }
+  #gift {
+    left: 9%;
+  }
+  .launch {
+    top: 82%;
+    width: 36vw;
+  }
+  #harbor {
+    --boat: 34dvh;
+    font-size: clamp(12px, 3.2dvh, 16px);
+  }
+  .pal2,
+  .pal3 {
+    top: 55%;
+  }
+}
+
+.contract.bounty {
+  border-color: var(--sun);
+  background: #0e5481;
+}
+@keyframes haul {
+  from {
+    scale: 0.4;
+    translate: 0 10px;
+  }
+  70% {
+    scale: 1.12;
+  }
+  to {
+    scale: 1;
+  }
+}
+.medals img,
+#payment,
+.days .today,
+.showcase {
+  animation: haul 0.38s ease-out backwards;
+}
+.medals img:nth-child(2) {
+  animation-delay: 0.12s;
+}
+.medals img:nth-child(3) {
+  animation-delay: 0.24s;
+}
+#payment {
+  animation-delay: 0.34s;
+}
+@media (max-width: 360px) {
+  #payment {
+    font-size: 15px;
+  }
+  .contract {
+    font-size: 15px;
+    gap: 5px;
+  }
+  .contract img {
+    width: 38px;
+  }
+}
