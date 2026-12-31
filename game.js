@@ -5,11 +5,23 @@ const $ = (id) => document.getElementById(id),
   ctx = sea.getContext('2d'),
   dlg = document.querySelector('dialog'),
   music = $('music');
-const reduced = matchMedia('(prefers-reduced-motion:reduce)');
+const systemMotion = matchMedia('(prefers-reduced-motion:reduce)');
+const reduced = {
+  get matches() {
+    return log.calm || systemMotion.matches;
+  },
+};
 const src = (k) => 'assets/' + k + '.webp';
 const img = (k) => '<img src="' + src(k) + '" alt="">';
 const sprites = {};
 for (let key of [
+  'calf',
+  'crystal',
+  'ring',
+  'mine',
+  'chest',
+  'barrel',
+  'shuffle',
   'red',
   'dash',
   'spike',
@@ -39,7 +51,17 @@ let log = { daily: {}, best: 0, deep: 0, wins: 0, muted: false, quiet: false };
 try {
   Object.assign(log, JSON.parse(localStorage.getItem(key)) || {});
 } catch {}
-let g = log.run || W.create(seed()),
+document.body.classList.toggle('still', !!log.calm);
+log.medals ??= {};
+log.unlocked ??= 1;
+if (!log.campaign) {
+  log.classic = log.run;
+  log.oldFirst = log.first;
+  log.campaign = true;
+  log.run = null;
+  log.first = null;
+}
+let g = log.run || W.story(1),
   first = log.first || null;
 let pointer = null,
   anim = null,
@@ -49,7 +71,9 @@ let pointer = null,
   screen = '',
   audio,
   preview = true;
-let drift = null;
+let guidance = null,
+  drift = null;
+if (g.race) g.race.started = false;
 function position(o, friend = false) {
   if (!drift) return o;
   const list = friend ? drift.friends : drift.foes;
@@ -65,6 +89,22 @@ const busy = () => !!anim || g.status !== 'play' || dlg.open;
 function persist() {
   log.first = first;
   log.run = g;
+  if (!g.mission) {
+    log.classic = g;
+    log.oldFirst = first;
+  }
+  if (g.mission) {
+    log.story = g;
+    log.storyFirst = first;
+    if (g.status === 'won') {
+      log.medals[g.stage] = Math.max(log.medals[g.stage] || 0, Missions.stars(g));
+      log.unlocked = Math.min(15, Math.max(log.unlocked, g.stage + 1));
+    }
+    try {
+      localStorage.setItem(key, JSON.stringify(log));
+    } catch {}
+    return;
+  }
   log.best = Math.max(log.best, g.pts);
   log.deep = Math.max(log.deep, g.stage);
   if (g.mode === 'daily') log.daily[g.date] = Math.max(log.daily[g.date] || 0, g.pts);
@@ -129,6 +169,7 @@ $('sound').onclick = () => {
 };
 function tip(text = '', duration = 0) {
   clearTimeout(timer);
+  if (g.mission && !text) text = lesson();
   $('tip').innerHTML =
     text ||
     (first
@@ -162,7 +203,7 @@ function flash(text) {
 }
 function sync() {
   previewCache = null;
-  $('stage').textContent = 'Dive ' + g.stage;
+  $('stage').textContent = (g.mission ? 'Level ' : 'Dive ') + g.stage;
   $('zone').textContent = W.areas[g.stage - 1] || 'Endless';
   $('hp').textContent = (g.shield ? '◆ ' : '') + g.hp + ' / ' + g.max;
   $('life').firstChild.style.width = (g.hp / g.max) * 100 + '%';
@@ -189,6 +230,7 @@ function sync() {
     btn.setAttribute('aria-pressed', g.power === k ? 'true' : 'false');
   }
   $('undo').disabled = !first || !!anim;
+  missionHUD();
   document.querySelector('.water').style.filter =
     'hue-rotate(' + [0, -14, 34, 14, -26, 30, 55][(g.stage - 1) % 7] + 'deg)';
   tip();
@@ -357,6 +399,10 @@ function render(t) {
     };
     circle(p, (i % 4) * 0.57 + 0.6, '#c4faff55');
   }
+  if (g.race) {
+    raceFrame(dt, time);
+    return;
+  }
   const { next, plan } = predict(),
     aiming = preview && !anim;
   const shown = anim ? anim.plan : aiming ? plan : first ? W.plan(g, first, null) : null;
@@ -369,21 +415,23 @@ function render(t) {
     outline(polygon, anim?.phase === 'seal' ? '#76fff390' : '#00ffce36', '#8effef3b');
     stroke(polygon, '#38ffcb', 3);
   }
-  const floor = ctx.createLinearGradient(0, 586, 0, 705);
-  floor.addColorStop(0, '#00bbf52b');
-  floor.addColorStop(1, '#00a9ff01');
-  ctx.fillStyle = floor;
-  ctx.fillRect(0, W.LINE, W.W, 135);
-  stroke(
-    [
-      { x: 12, y: W.LINE },
-      { x: 528, y: W.LINE },
-    ],
-    '#ff928a',
-    3,
-    [9, 9],
-  );
-  label('DEFEND', 269, W.LINE, 16, '#ffe1c8', '#ad344a');
+  if (!g.mission || g.foes.length) {
+    const floor = ctx.createLinearGradient(0, 586, 0, 705);
+    floor.addColorStop(0, '#00bbf52b');
+    floor.addColorStop(1, '#00a9ff01');
+    ctx.fillStyle = floor;
+    ctx.fillRect(0, W.LINE, W.W, 135);
+    stroke(
+      [
+        { x: 12, y: W.LINE },
+        { x: 528, y: W.LINE },
+      ],
+      '#ff928a',
+      3,
+      [9, 9],
+    );
+    label('DEFEND', 269, W.LINE, 16, '#ffe1c8', '#ad344a');
+  }
   for (let e of g.foes) {
     if (e.k === 'king' || drift) continue;
     let d = { x: e.x + e.dx, y: e.y + e.speed },
@@ -419,6 +467,7 @@ function render(t) {
     const end = W.at(next[0], next[1], Math.min(1, 81 / W.dist(next[0], next[1])));
     arrow(next[0], end, 'white');
   }
+  if (g.mission) drawObjects(shown, time);
   for (let p of g.buddies) {
     const yes = shown?.saved.includes(p);
     let drawPos = position(p, true);
@@ -471,13 +520,21 @@ function render(t) {
     anim?.rot ?? Math.cos(aim) * 0.2,
     12,
   );
-  if (aiming && first) {
+  if (g.mission && !anim) drawGuide(time);
+  if (aiming && first && g.status === 'play') {
     const note =
       (plan.spikes ? '−' + plan.spikes + ' hull  ·  ' : '') +
       plan.kills +
       ' KO' +
       (plan.saved.length ? '  ·  ' + plan.saved.length + ' saved' : '');
-    label(note, 270, 32, 20, plan.spikes ? '#ffb4a2' : '#c6ffed', '#002947ed');
+    label(
+      g.mission ? prediction(plan) : note,
+      270,
+      30,
+      21,
+      plan.spikes || plan.mines ? '#ffb4a2' : '#c6ffed',
+      '#002947ed',
+    );
   }
   if (!first && !anim) {
     label(g.mode === 'daily' ? 'DAILY' : 'LAUNCH', 89, 655, 17, '#ffeb8a', '#003b69ce');
@@ -498,6 +555,10 @@ function render(t) {
 
 function fire() {
   if (busy()) return;
+  if (g.race) return;
+  const guide = target();
+  if (guide) aim = guide.angle;
+  previewCache = null;
   const { next, plan } = predict();
   anim = {
     phase: first ? 'second' : 'first',
@@ -547,7 +608,7 @@ function advance(dt) {
   if (an.phase === 'first') {
     first = an.route;
     anim = null;
-    aim = first.at(-1).x < 270 ? 0.17 : Math.PI - 0.17;
+    aim = target()?.angle ?? (first.at(-1).x < 270 ? 0.17 : Math.PI - 0.17);
     preview = true;
     sync();
     persist();
@@ -570,7 +631,16 @@ function finishTurn(second) {
   const foes = g.foes.map((e) => ({ ...e })),
     full = g.energy;
   if (!reduced.matches) drift = { start: sceneTime, foes, friends: g.buddies.map((p) => ({ ...p })) };
+  if (g.mission && !g.rewound) log.previous = structuredClone(g);
   const r = W.resolve(g, first, second);
+  guidance = null;
+  if (g.mission)
+    for (let p of r.taken) {
+      const blast = p.kind === 'barrel';
+      spread(p, p.kind === 'mine' ? '#f56a74' : '#ffdf47', blast ? 30 : 12);
+      float(p, p.kind === 'mine' ? '−2 hull' : blast ? 'BOOM!' : p.kind === 'crystal' ? 'Break!' : '+1');
+      sfx(blast ? 100 : 450, blast ? 0.24 : 2, 0.25);
+    }
   for (let [i, h] of r.hits.entries()) {
     const e = foes[i];
     if (!h.damage) continue;
@@ -596,7 +666,7 @@ function finishTurn(second) {
         { duration: 230 },
       );
   }
-  if (g.status === 'won') log.wins++;
+  if (!g.mission && g.status === 'won') log.wins++;
   first = null;
   anim = null;
   aim = -1.89;
@@ -609,6 +679,21 @@ function finishTurn(second) {
   else if (r.saved.length) flash('Rescued!');
   if (g.status !== 'play') {
     setTimeout(openState, reduced.matches ? 50 : 840);
+    return;
+  }
+  if (g.mission) {
+    if (r.hurt)
+      tip(
+        r.mines
+          ? 'Mine hit! Steer around the spikes.'
+          : r.spikes
+            ? 'Puffer hit! Surround it instead.'
+            : r.breached
+              ? 'Raider breached the line!'
+              : 'Squid pulse! Freeze blocks the next one.',
+        1800,
+      );
+    else if (r.blasts.length >= 2) flash('Chain blast!');
     return;
   }
   if (r.saved.some((p) => p.id !== 6)) {
@@ -633,6 +718,7 @@ function finishTurn(second) {
 function reaim() {
   if (busy()) return;
   first = null;
+  guidance = null;
   aim = -1.89;
   preview = true;
   sync();
@@ -645,6 +731,25 @@ function point(e) {
   let x = ((e.clientX - box.left) * 540) / box.width,
     y = ((e.clientY - box.top) * 720) / box.height,
     o = origin();
+  if (g.race) {
+    if (e.type !== 'pointermove' || pointer !== null) steer(x);
+    return false;
+  }
+  let guide = target();
+  if (guide) {
+    if (W.dist(guide, { x, y }) < 54) {
+      aim = guide.angle;
+      preview = true;
+      return true;
+    }
+    if (g.mission && g.stage === 1) {
+      if (e.type === 'pointerup')
+        tip('Tap the glowing circle marked ' + (first ? '2' : '1') + '.', 1400);
+      return false;
+    }
+    if (e.type === 'pointermove' && pointer === null) return false;
+    guidance = null;
+  }
   if (Math.hypot(x - o.x, y - o.y) < 15 || x < 0 || x > 540 || y < 0 || y > 720) return false;
   aim = Math.atan2(y - o.y, x - o.x);
   preview = true;
@@ -671,6 +776,11 @@ sea.onlostpointercapture = sea.onpointercancel = (e) => {
 document.addEventListener('keydown', (e) => {
   if (busy() || pointer !== null || (e.target.tagName === 'BUTTON' && ['Enter', ' '].includes(e.key)))
     return;
+  if (g.race && ['ArrowLeft', 'ArrowRight', ' ', 'Enter'].includes(e.key)) {
+    e.preventDefault();
+    steer(g.race.target + (e.key === 'ArrowLeft' ? -70 : e.key === 'ArrowRight' ? 70 : 0));
+    return;
+  }
   if (e.key === 'Escape') {
     first ? reaim() : pause();
     return;
@@ -681,6 +791,8 @@ document.addEventListener('keydown', (e) => {
   }
   if (e.key.startsWith('Arrow')) {
     e.preventDefault();
+    if (g.mission && g.stage === 1) return;
+    guidance = null;
     aim += ('ArrowLeft ArrowUp'.includes(e.key) ? -1 : 1) * (e.shiftKey ? 0.012 : 0.07);
     preview = true;
   }
@@ -717,6 +829,7 @@ function row(icon, name, desc) {
   return '<div class="row">' + img(icon) + '<div><strong>' + name + '</strong>' + desc + '</div></div>';
 }
 function modal(name, html, close = true) {
+  if (g.race) g.race.started = false;
   screen = name;
   pointer = null;
   $('pane').innerHTML =
@@ -742,6 +855,7 @@ dlg.onclick = (e) => {
   if (e.target === dlg && g.status === 'play') resume();
 };
 function start(mode, s, d = date()) {
+  guidance = null;
   g = W.create(s ?? (mode === 'daily' ? Number(d.replaceAll('-', '')) : seed()), mode);
   g.date = d;
   first = null;
@@ -763,6 +877,9 @@ function confirmNew(mode) {
   $('back').onclick = resume;
 }
 function chart() {
+  return levelMap();
+}
+function classicChart() {
   modal(
     'chart',
     '<h1>Voyages</h1>' +
@@ -796,6 +913,7 @@ function chart() {
   $('back').onclick = resume;
 }
 function help() {
+  if (g.mission) return briefing();
   modal(
     'help',
     '<h1>Pilot guide</h1><p>Keep raiders above the red line. Defeat the Crown Squid on dive 7.</p>' +
@@ -830,6 +948,7 @@ function help() {
   $('back').onclick = resume;
 }
 function intel() {
+  if (g.mission) return briefing();
   modal(
     'intel',
     '<h1>Sonar</h1><p>' +
@@ -916,6 +1035,7 @@ function crew() {
   $('back').onclick = resume;
 }
 function pause() {
+  if (g.mission) return storyPause();
   modal(
     'pause',
     '<h1>Paused</h1><p>Dive ' +
@@ -998,6 +1118,7 @@ function reward() {
     };
 }
 function openState() {
+  if (g.mission) return summary();
   if (g.status === 'reward') return reward();
   if (g.status === 'play') return;
   const won = g.status === 'won';
@@ -1031,6 +1152,11 @@ function openState() {
       persist();
       reward();
     };
+  const levels = document.createElement('button');
+  levels.className = 'action';
+  levels.textContent = 'Level map';
+  levels.onclick = levelMap;
+  $('pane').append(levels);
   $('retry').onclick = () => start(g.mode, g.seed, g.date);
   $('fresh').onclick = () => start('voyage');
   $('copy').onclick = async () => {
@@ -1058,11 +1184,564 @@ for (let [id, fn] of Object.entries({ chart, help, crew, intel, pause }))
   };
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) {
+    if (g.race) persist();
     music.pause();
     pointer = null;
     if (!busy()) pause();
   } else soundState();
 });
+// QUEST_UI
+
+function level() {
+  return Missions.levels[g.stage - 1];
+}
+function lesson() {
+  if (g.race)
+    return g.race.started
+      ? g.stage === 4
+        ? 'Slide left or right to catch stars'
+        : 'Catch stars · Dodge black mines'
+      : 'Touch and slide to steer · Arrows also work';
+  if (g.stage === 1)
+    return first
+      ? '<b>2</b> Tap the right circle to close your net'
+      : '<b>1</b> Tap the glowing circle on the left';
+  if (guidance) return first ? 'Tap 2 to finish this turn' : 'Tap 1 to follow the suggested path';
+  if (g.stage === 2) return first ? 'Aim at another star. Tap to fly.' : 'Tap a star to fly through it';
+  if (g.stage === 3)
+    return first ? 'Trap red fish inside the green net' : 'Tap beside a fish to start your net';
+  if (g.boss && g.turn % 3 === 0 && g.power !== 'freeze') return 'Boss pulse due · Freeze or finish it';
+  if (first) return '<b>2 / 2</b> Aim again · Release to close the net';
+  return {
+    5: 'Hit a barrel to set off a chain blast',
+    6: 'Fly through ring ' + (g.progress + 1) + ' next',
+    7: 'Net the bubbles · Avoid orange spikes',
+    9:
+      g.progress === 3
+        ? 'Chest unlocked! Fly through it.'
+        : 'Cross ring ' + (g.progress + 1) + ' · Avoid mines',
+    10: g.props.length ? 'Fly through both purple crystals' : 'Shield down! Hit the squid',
+    11: 'Trap steel fish or hit a red barrel',
+    12: 'Keep the whale inside the green net',
+    14: 'Survive 5 turns · Watch the red arrows',
+    15: g.props.length
+      ? 'Ram the purple crystals to break the shield'
+      : 'Hit the squid · Freeze stops its pulse',
+  }[g.stage];
+}
+function missionHUD() {
+  const on = !!g.mission;
+  document.body.classList.toggle('quest', on);
+  document.body.classList.toggle('sprint', !!g.race);
+  $('goal').hidden = !on;
+  $('assist').hidden = !on || !!g.race || g.stage === 1;
+  $('restart').hidden = !on || (!g.race && g.stage >= 7 && g.stage !== 9);
+  $('undo').hidden = !!g.race || (on && g.stage === 1);
+  $('freeze').hidden = on && (g.stage < 7 || g.stage === 9 || !!g.race);
+  $('pulse').hidden = on && (g.stage < 10 || !!g.race);
+  $('intel').title = on ? 'Mission details' : 'Inspect enemies';
+  if (!on) return;
+  const l = level();
+  $('zone').textContent = l.name;
+  $('goal').innerHTML = img(l.icon) + '<span>' + l.title + '</span>';
+  $('turn').textContent = g.race
+    ? 'Stars'
+    : g.stage === 1
+      ? 'First net'
+      : g.boss
+        ? 'Boss'
+        : l.type === 'survive'
+          ? 'Survive'
+          : 'Progress';
+  const king = g.foes.find((e) => e.k === 'king');
+  $('left').textContent = g.boss
+    ? g.props.length
+      ? g.props.length + ' crystals left'
+      : (king?.hp || 0) + ' HP left'
+    : g.stage === 1
+      ? 'Save Moss'
+      : g.progress + ' / ' + l.total;
+  $('risk').textContent = g.race
+    ? l.limit - g.race.seen + ' incoming'
+    : l.limit
+      ? Math.max(0, l.limit - g.turns) + ' turns left'
+      : 'How to play ›';
+  $('meters').classList.toggle('simple', g.stage < 7 || !!g.race);
+  $('meters').classList.toggle('noPower', g.stage === 9);
+  $('sea').setAttribute('aria-label', l.title + '. ' + l.rule);
+  if (g.stage === 1) {
+    preview = true;
+    aim = target().angle;
+  }
+}
+function target() {
+  if (!g.mission || g.race) return null;
+  if (g.stage === 1) {
+    let p = first ? { x: 424, y: 143 } : { x: 119, y: 143 };
+    return { ...p, angle: Math.atan2(p.y - origin().y, p.x - origin().x) };
+  }
+  if (!guidance) return null;
+  const angle = first ? guidance.b : guidance.a;
+  const path = W.leg(first, angle),
+    o = origin(),
+    end = path[1];
+  if (W.dist(o, end) < 110) return { ...W.at(o, path.at(-1), 0.55), angle };
+  return { ...W.at(o, end, 0.69), angle };
+}
+function drawGuide(t) {
+  const p = target();
+  if (!p || g.status !== 'play') return;
+  const r = 35 + 5 * Math.sin(t * 5);
+  circle(p, r + 10, '#ffcd2344', '#fff8bd', 3);
+  circle(p, 31, '#ffbb13', '#fffce1', 5);
+  label(first ? '2' : '1', p.x, p.y, 35, '#053e68');
+  if (g.stage === 1) {
+    label('TAP HERE', p.x, p.y + 66, 22, '#fffbb0', '#034878');
+    if (!first) {
+      label('Draw a net around Moss', 270, 44, 25, '#fff6a1', '#02315ecc');
+      stroke([{ x: 99, y: 75 }, { x: 444, y: 132 }, W.HOME], '#7cfbe360', 3, [7, 9]);
+    }
+  }
+}
+function drawObjects(shown, t) {
+  if (g.stage === 1) {
+    const p = g.buddies[0];
+    if (p) {
+      circle(p, 75 + Math.sin(t * 3) * 3, '#2edfff16', '#78f8ff55', 3);
+      label('Moss', 270, p.y + 87, 24, '#caff99', '#073c53');
+    }
+  }
+  if (g.stage === 12) {
+    const route = Missions.escort.map(([x, y]) => ({ x, y }));
+    stroke(route, '#74e7ff8a', 4, [4, 12], -20 * t);
+    for (const p of route) circle(p, 7, '#fff6a5');
+    label('FINISH', 451, 72, 17, '#fff980', '#07577d');
+  }
+  for (const o of g.props) {
+    const lit = shown?.taken?.includes(o),
+      k = o.kind;
+    if (k === 'barrel' && lit) circle(o, 175, '#ff9d153b', '#ffbd55a6', 3);
+    if (lit)
+      circle(o, 43, k === 'mine' ? '#ff472c55' : '#9bfa4e48', k === 'mine' ? '#ff442e' : '#b6ff91', 4);
+    if (k === 'ring' && o.order === g.progress + 1)
+      circle(o, 43 + Math.sin(t * 4) * 3, '#ffda2636', '#fff7ac', 3);
+    sprite(
+      k,
+      { x: o.x, y: o.y + Math.sin(t * 2 + o.x) * 2 },
+      k === 'calf' ? 98 : k === 'ring' ? 91 : 78,
+      k === 'ring' ? 0 : 0.04 * Math.sin(t + o.x),
+    );
+    if (k === 'ring') label(o.order, o.x, o.y, 24, 'white', '#003660');
+    if (k === 'chest')
+      label(
+        g.progress >= 3 || shown?.progress >= 3 ? 'OPEN' : 'LOCKED',
+        o.x,
+        o.y + 45,
+        16,
+        '#ffe680',
+        '#603510',
+      );
+    if (k === 'mine' && lit) label('−2 hull', o.x, o.y + 40, 17, 'white', '#aa2543');
+  }
+  if (g.boss && g.props.length && shown?.shielded !== false) {
+    const king = g.foes.find((e) => e.k === 'king');
+    if (king) {
+      circle(king, 70, '#913bfc40', '#d399ff', 4);
+      label('Shield', king.x + 91, king.y - 32, 17, 'white', '#702ab0');
+    }
+  }
+}
+function prediction(p) {
+  if (g.stage === 1) return 'The green net will save Moss!';
+  let n = p.mines
+    ? 'Mine hit! −2 hull'
+    : p.spikes
+      ? 'Puffer hit!'
+      : p.blasts.length
+        ? p.blasts.length + ' blasts'
+        : p.saved.length
+          ? p.saved.length + ' rescued'
+          : p.progress > g.progress
+            ? 'Goal +' + (p.progress - g.progress)
+            : p.taken.length
+              ? p.taken.length + ' crystals hit'
+              : g.foes.length
+                ? p.kills + ' KO'
+                : 'Aim through the target';
+  return n;
+}
+function suggest() {
+  if (busy() || g.race) return;
+  let best = -1e6;
+  for (let i = 0; i < (first ? 1 : 61); i++) {
+    const a = -3.1 + i * 0.05,
+      A = first || W.leg(null, a);
+    for (let j = 0; j < 80; j++) {
+      const b = (j * Math.PI) / 40,
+        B = W.leg(A, b),
+        p = W.plan(g, A, B);
+      let v =
+        p.kills * 8 +
+        p.saved.length * 50 +
+        (p.progress - g.progress) * 80 -
+        p.spikes * 14 -
+        p.mines * 31;
+      v += p.taken.filter((o) => o.kind === 'crystal').length * 45;
+      p.hits.forEach((h, i) => {
+        const e = g.foes[i];
+        v += Math.min(e.hp, h.damage) * (e.k === 'king' ? 3 : 1);
+        if (e.hp > h.damage && e.y + e.speed >= W.LINE) v -= 22;
+      });
+      if (A[1].y > 590 && !first) v -= 6;
+      if (W.dist(B[0], B[1]) < 105) v -= 3;
+      if (v > best) {
+        best = v;
+        guidance = { a, b };
+      }
+    }
+  }
+  aim = target().angle;
+  preview = true;
+  previewCache = null;
+  tip();
+  sfx();
+}
+function steer(x) {
+  const r = g.race;
+  r.started = true;
+  r.target = W.clamp(x, 55, 485);
+  tip();
+}
+function raceFrame(dt, t) {
+  const r = g.race;
+  if (r.started && g.status === 'play') {
+    let seen = r.seen;
+    const events = Missions.raceStep(g, log.slow ? dt * 0.68 : dt);
+    for (const o of events) {
+      const good = o.kind === 'star';
+      sfx(good ? 640 : 135, good ? 1.6 : 0.25, 0.21, 0.08);
+      flash(good ? g.progress + ' / ' + level().total : '−1 hull');
+    }
+    if (seen !== r.seen || events.length || g.status !== 'play') {
+      sync();
+      persist();
+    }
+    if (g.status !== 'play') {
+      r.started = false;
+      setTimeout(summary, 600);
+    }
+  }
+  for (let lane = 0; lane < 5; lane++) {
+    let x = 74 + lane * 98;
+    stroke(
+      [
+        { x, y: 62 },
+        { x, y: 652 },
+      ],
+      lane === Math.round((r.x - 74) / 98) ? '#acffff70' : '#93e6ff2e',
+      3,
+      [14, 21],
+      t * 95,
+    );
+  }
+  if (!r.started && g.status === 'play') {
+    sprite('star', { x: 270, y: 166 }, 102);
+    label(level().title, 270, 261, 34, '#ffec78', '#053567');
+    label('Slide left or right', 270, 332, 29);
+    label(g.stage === 4 ? 'Catch the falling stars' : 'Dodge the black mines', 270, 378, 22, '#b3ffff');
+    if (g.stage !== 4) {
+      sprite('mine', { x: 130, y: 165 }, 78);
+      sprite('mine', { x: 410, y: 165 }, 78);
+    }
+    stroke(
+      [
+        { x: 105, y: 571 },
+        { x: 435, y: 571 },
+      ],
+      '#ffe993',
+      4,
+      [7, 11],
+    );
+    arrow({ x: 270, y: 571 }, { x: 105, y: 571 }, '#fff4a2');
+    arrow({ x: 270, y: 571 }, { x: 435, y: 571 }, '#fff4a2');
+    label(log.slow ? 'Tap to start · Relaxed' : 'Tap to start', 270, 466, 28, '#ffe972', '#035682');
+  }
+  for (let o of r.items) sprite(o.kind, o, 79, Math.sin(t * 3) * 0.15);
+  if (r.hurt > 0) circle({ x: r.x, y: 570 }, 58, '#ff443c88', '#ff5555', 4);
+  sprite('sub', { x: r.x, y: 570 }, 101, W.clamp((r.target - r.x) * 0.004, -0.36, 0.36));
+  if (g.stage > 4) label('Hull ' + g.hp + ' / ' + g.max, 270, 32, 21, '#ffcd9d', '#60254b');
+  label(g.progress + ' / ' + level().total + ' stars', 270, 672, 25, '#ffea89', '#01314b');
+}
+
+function launchLevel(n, brief = true) {
+  for (const a of $('flash').getAnimations()) a.cancel();
+  if (n > log.unlocked || n < 1) return;
+  log.previous = null;
+  g = W.story(n);
+  guidance = null;
+  first = null;
+  aim = -1.89;
+  preview = n === 1;
+  anim = null;
+  drift = null;
+  fx = [];
+  resume();
+  if (brief && n > 1 && !g.race) briefing(true);
+}
+function briefing(intro = false) {
+  const l = level();
+  modal(
+    'brief',
+    '<h2>Level ' +
+      g.stage +
+      ' · ' +
+      l.name +
+      '</h2>' +
+      img(l.icon).replace('<img', '<img class="hero"') +
+      '<h1>' +
+      l.title +
+      '</h1><p>' +
+      l.rule +
+      '</p>' +
+      (l.type === 'clear' ? '<small>Letting even one raider through ends this level.</small>' : '') +
+      (g.stage === 7 ? '<small>Tap Freeze before you fire to stop the next advance.</small>' : '') +
+      (g.boss
+        ? '<small>Every third turn the squid attacks. Freeze blocks the attack. Pulse hits all enemies.</small>'
+        : '') +
+      (g.stage !== 1 && !g.race ? '<small>Tap twice per turn. Use Show me for a route.</small>' : '') +
+      btn('go', intro ? 'Play level ' + g.stage : 'Got it', true) +
+      (!intro ? btn('levels', 'Level map') : ''),
+    !intro,
+  );
+  $('go').onclick = resume;
+  if ($('levels')) $('levels').onclick = levelMap;
+}
+function levelMap() {
+  const total = Object.values(log.medals).reduce((s, n) => s + n, 0);
+  const grid = Array.from(
+    { length: 3 },
+    (_, i) =>
+      '<h2>' +
+      ['Shallow waters', 'Hidden ruins', 'Royal trench'][i] +
+      '</h2><div class="island">' +
+      Missions.levels
+        .slice(i * 5, i * 5 + 5)
+        .map((l) => {
+          const locked = l.id > log.unlocked;
+          return (
+            '<button class="stop ' +
+            (l.id === g.stage && g.mission ? 'here' : '') +
+            '" data-n="' +
+            l.id +
+            '" ' +
+            (locked ? 'disabled' : '') +
+            ' aria-label="Level ' +
+            l.id +
+            ' ' +
+            l.name +
+            '">' +
+            img(l.icon) +
+            '<b>' +
+            l.id +
+            '</b><small>' +
+            (locked ? 'Locked' : log.medals[l.id] ? '★'.repeat(log.medals[l.id]) : 'Play') +
+            '</small></button>'
+          );
+        })
+        .join('') +
+      '</div>',
+  ).join('');
+  modal(
+    'map',
+    '<h1>Treasure Tides</h1><p>' +
+      total +
+      ' / 45 stars</p>' +
+      grid +
+      (g.mission ? '' : btn('continueStory', 'Resume campaign', true)) +
+      '<div class="pair">' +
+      btn('classic', 'Voyage') +
+      btn('day', 'Daily') +
+      '</div><small>Voyage and Daily share a separate run slot.</small>' +
+      btn('back', 'Back'),
+    g.status === 'play',
+  );
+  for (let b of dlg.querySelectorAll('[data-n]'))
+    b.onclick = () => {
+      let n = +b.dataset.n;
+      if (g.mission && n === g.stage && g.status === 'play') {
+        resume();
+        return;
+      }
+      launchLevel(n);
+    };
+  if ($('continueStory'))
+    $('continueStory').onclick = () => {
+      if (!log.story) return launchLevel(1);
+      g = log.story;
+      first = log.storyFirst;
+      guidance = null;
+      fx = [];
+      drift = null;
+      resume();
+    };
+  $('classic').onclick = () => {
+    if (log.classic) {
+      g = log.classic;
+      first = log.oldFirst;
+      guidance = null;
+      drift = null;
+      fx = [];
+      if (g.status === 'play') {
+        resume();
+        classicChart();
+      } else openState();
+    } else {
+      start('voyage');
+      help();
+    }
+  };
+  $('day').onclick = () => {
+    if (log.classic?.mode === 'daily' && log.classic.date === date()) {
+      g = log.classic;
+      first = log.oldFirst;
+      guidance = null;
+      fx = [];
+      drift = null;
+      resume();
+      return;
+    }
+    if (log.classic?.turns && log.classic.status === 'play') {
+      modal(
+        'replace',
+        '<h1>Start Daily?</h1><p>This replaces the active voyage. Campaign stars stay safe.</p>' +
+          btn('yes', 'Start daily', true) +
+          btn('back', 'Back'),
+        false,
+      );
+      $('yes').onclick = () => start('daily');
+      $('back').onclick = levelMap;
+    } else start('daily');
+  };
+  $('back').onclick = resume;
+}
+function rewind() {
+  if (!log.previous || g.rewound) return;
+  g = log.previous;
+  g.rewound = true;
+  log.previous = null;
+  anim = null;
+  first = null;
+  drift = null;
+  guidance = null;
+  fx = [];
+  preview = false;
+  resume();
+  flash('Rewound!');
+}
+function storyPause() {
+  modal(
+    'pause',
+    '<h1>Paused</h1><p>Level ' +
+      g.stage +
+      ' · ' +
+      level().name +
+      '</p>' +
+      btn('back', 'Resume', true) +
+      (log.previous && !g.rewound ? btn('rewind', 'Undo last turn · 1 left') : '') +
+      btn('levels', 'Level map') +
+      btn('again', 'Retry level') +
+      btn('pace', 'Race speed · ' + (log.slow ? 'Relaxed' : 'Normal')) +
+      btn('motion', 'Motion · ' + (log.calm ? 'Reduced' : 'Full')) +
+      btn('quiet', 'Music ' + (log.quiet ? 'off' : 'on')) +
+      btn('guide', 'Mission guide'),
+  );
+  if ($('rewind')) $('rewind').onclick = rewind;
+  $('pace').onclick = () => {
+    log.slow = !log.slow;
+    persist();
+    storyPause();
+  };
+  $('motion').onclick = () => {
+    log.calm = !log.calm;
+    document.body.classList.toggle('still', log.calm);
+    persist();
+    storyPause();
+  };
+  $('back').onclick = resume;
+  $('levels').onclick = levelMap;
+  $('guide').onclick = () => briefing();
+  $('again').onclick = () => launchLevel(g.stage, false);
+  $('quiet').onclick = () => {
+    log.quiet = !log.quiet;
+    if (!log.quiet) log.muted = false;
+    persist();
+    soundState();
+    storyPause();
+  };
+}
+function summary() {
+  if (!g.mission || g.status === 'play') return;
+  const win = g.status === 'won',
+    l = level(),
+    stars = Missions.stars(g);
+  const next = g.stage + 1;
+  modal(
+    'result',
+    '<h2>Level ' +
+      g.stage +
+      ' · ' +
+      l.name +
+      '</h2><h1>' +
+      (win
+        ? g.stage === 15
+          ? 'Crown reclaimed!'
+          : l.type === 'rescue'
+            ? 'Friends saved!'
+            : 'Level clear!'
+        : 'Try again') +
+      '</h1>' +
+      (win
+        ? '<div class="medals">' +
+          [1, 2, 3]
+            .map(
+              (i) =>
+                '<img src="' + src('star') + '" alt="" style="opacity:' + (i <= stars ? 1 : 0.22) + '">',
+            )
+            .join('') +
+          '</div>'
+        : '') +
+      '<p>' +
+      (win
+        ? g.race
+          ? g.progress + ' stars · ' + (g.max - g.hp) + ' mine hits'
+          : g.turns + (g.turns === 1 ? ' turn' : ' turns') + ' · ' + g.hp + ' / ' + g.max + ' hull'
+        : g.reason) +
+      '</p>' +
+      (win && stars < 3
+        ? '<small>' +
+          (g.race
+            ? 'Avoid every mine for three stars.'
+            : 'Finish in ' + l.par + ' turns or fewer with full hull for three stars.') +
+          '</small>'
+        : '') +
+      (win && next <= 15 ? btn('next', 'Next · ' + Missions.levels[next - 1].name, true) : '') +
+      (!win && log.previous && !g.rewound ? btn('rewind', 'Undo last turn') : '') +
+      btn('again', win ? 'Play again' : 'Retry level', !win) +
+      btn('levels', 'Level map', win && next > 15),
+    false,
+  );
+  if ($('rewind')) $('rewind').onclick = rewind;
+  if ($('next')) $('next').onclick = () => launchLevel(next);
+  $('again').onclick = () => launchLevel(g.stage, false);
+  $('levels').onclick = levelMap;
+}
+$('assist').onclick = suggest;
+$('goal').onclick = () => {
+  if (!busy()) briefing();
+};
+$('restart').onclick = () => {
+  if (!busy()) launchLevel(g.stage, false);
+};
 sync();
 persist();
 requestAnimationFrame(render);

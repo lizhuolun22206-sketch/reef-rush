@@ -1,6 +1,7 @@
 // A turn is two reflected runs and one automatic tow back to the beacon.
 // Preview, replay and resolution deliberately use the same geometry.
 const Wake = (() => {
+  const M = typeof module !== 'undefined' ? require('./missions.js') : Missions;
   const HOME = { x: 270, y: 652 },
     LINE = 591,
     W = 540,
@@ -124,7 +125,7 @@ const Wake = (() => {
   }
   function enemy(g, k, x, y) {
     const [, life, speed, breach, r] = types[k],
-      depth = g.stage;
+      depth = g.mission ? Math.min(4, Math.ceil(g.stage / 4)) : g.stage;
     const hp =
       k === 'king'
         ? depth === 3
@@ -153,7 +154,7 @@ const Wake = (() => {
     let spots = [];
     for (let n = 0; n < count; n++) {
       let best,
-        room = -1;
+        room = -Infinity;
       for (let t = 0; t < 60; t++) {
         const p = { x: 55 + rand(g) * 430, y: low + rand(g) * (high - low) };
         const space = Math.min(
@@ -275,8 +276,9 @@ const Wake = (() => {
       }
     }
     for (const h of hits) h.damage += h.bonus;
+    const extra = g.mission ? M.extras(g, a, b, hits, within, poly) : {};
     const kills = hits.filter((h, i) => h.damage >= g.foes[i].hp).length;
-    return { hits, poly, saved, kills, spikes: hits.filter((h) => h.spikes).length };
+    return { ...extra, hits, poly, saved, kills, spikes: hits.filter((h) => h.spikes).length };
   }
   function choices(g) {
     const pool = Object.keys(mods).filter((k) => !has(g, k) || k === 'repair');
@@ -333,7 +335,7 @@ const Wake = (() => {
     if (g.crew.includes(1)) heal += saved.filter((p) => p.id !== 6).length;
     if (kills >= 3 && has(g, 'siphon')) heal++;
     g.buddies = g.buddies.filter((p) => !saved.includes(p));
-    harm(spikes);
+    harm(spikes + (result.mines || 0) * 2);
     if (!freeze) {
       for (let e of g.foes) {
         const h = hits.find((t) => t.id === e.id);
@@ -406,7 +408,8 @@ const Wake = (() => {
     );
     g.echo = has(g, 'echo') ? poly : null;
     g.power = '';
-    if (!g.hp) g.status = 'lost';
+    if (g.mission) M.finish(g, { ...result, breached });
+    else if (!g.hp) g.status = 'lost';
     else if (!g.foes.length && !g.waves.length) {
       g.pts += g.stage * 125 + g.hp * 25;
       g.status = g.stage === 7 ? 'won' : 'reward';
@@ -428,6 +431,10 @@ const Wake = (() => {
     dist,
     at,
     create,
+    enemy,
+    story(n) {
+      return M.setup(create(n * 1747, 'story'), n, { enemy });
+    },
     plan,
     resolve,
     choose,

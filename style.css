@@ -757,3 +757,191 @@ button:disabled {
     transition: none !important;
   }
 }
+
+[hidden] {
+  display: none !important;
+}
+.quest #crew,
+.quest #score,
+.simple .readout,
+.simple .meter {
+  display: none;
+}
+.quest #status {
+  padding-bottom: 4em;
+  gap: 3.4em;
+}
+.quest #status:has(.simple) {
+  gap: 2em;
+  padding-bottom: 2.5em;
+}
+.quest #status:has(.simple) #meters {
+  display: none;
+}
+.quest #goal {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1.5em;
+  border-radius: 3em;
+  background: #03255a9e;
+  padding: 2em;
+  box-shadow:
+    inset 0 2px 4px #02235380,
+    0 1px 0 #9eedff80;
+}
+#goal img {
+  width: 16em;
+  filter: drop-shadow(0 4px 3px #032556);
+}
+#goal span {
+  font-size: 4.35em;
+  line-height: 1.15;
+  color: #fff7b3;
+}
+.quest #deck {
+  gap: 3em;
+  margin-top: 9em;
+}
+.quest #deck .skill {
+  font-size: 3.7em;
+}
+.quest #deck .skill > span {
+  width: 3.7em;
+  height: 3.7em;
+}
+.quest #risk {
+  color: #ffe98a;
+}
+.quest #turn {
+  color: #a1fbff;
+}
+.quest #left {
+  font-size: 4.6em;
+}
+.quest #tip {
+  font-weight: 800;
+  color: white;
+  max-width: 113%;
+  min-width: 80%;
+  background: #012451e6;
+}
+.island,
+.medals {
+  display: flex;
+  gap: 8px;
+  width: 100%;
+  justify-content: center;
+}
+.stop {
+  background: #022753aa;
+  border-radius: 14px;
+  border: 2px solid #55d7ff;
+  width: 18%;
+  padding: 4px;
+  display: grid;
+  justify-items: center;
+  gap: 1px;
+}
+.stop.here {
+  border-color: #ffe356;
+  background: #047c9f;
+}
+.stop img {
+  width: 90%;
+  max-width: 48px;
+  aspect-ratio: 1;
+  object-fit: contain;
+}
+.stop small {
+  font-size: 13px;
+  color: #ffea67;
+}
+.stop:disabled {
+  filter: saturate(0.25);
+  opacity: 0.62;
+}
+.stop:disabled small {
+  color: white;
+}
+.medals img {
+  width: 22%;
+}
+.medals img:nth-child(2) {
+  transform: translateY(-10%) scale(1.13);
+}
+@media (max-aspect-ratio: 11/10) {
+  .quest #status,
+  .quest #status:has(.simple) {
+    padding: 1.1em 1.4em;
+    gap: 1.2em;
+  }
+  .quest #goal {
+    flex-direction: row;
+    gap: 1em;
+    padding: 1em;
+    flex: 1;
+    height: 100%;
+  }
+  .quest #goal img {
+    width: 11em;
+  }
+  .quest #goal span {
+    font-size: 3.45em;
+    text-align: left;
+    max-width: 70%;
+  }
+  .quest #status:has(.simple) #goal span {
+    font-size: 4.7em;
+  }
+  .quest #dive {
+    width: 24em;
+  }
+  .quest #meters {
+    width: 30em;
+    padding: 0;
+  }
+  .quest #deck {
+    margin: 0;
+    justify-content: space-evenly;
+    gap: 1.2em;
+  }
+  .quest #deck .skill {
+    font-size: 3.3em;
+  }
+  .quest #deck .skill > span {
+    width: 3.9em;
+    height: 3.9em;
+  }
+  .quest #intel {
+    width: 32em;
+  }
+  .quest #turn,
+  .quest #left {
+    font-size: 3.7em;
+  }
+  .quest #tip {
+    max-width: 102%;
+  }
+  .quest #deck:has(#assist[hidden]) #intel {
+    width: 49em;
+  }
+}
+@media (max-width: 370px) {
+  .island {
+    gap: 4px;
+  }
+  .stop small {
+    font-size: 11px;
+  }
+}
+
+.still #bubbles,
+.noPower .readout:nth-child(3),
+.noPower #energy {
+  display: none;
+}
+.still * {
+  transition: none !important;
+}

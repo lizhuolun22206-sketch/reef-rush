@@ -38,3 +38,11 @@ A three-column, two-row transparent sheet of polished, colorful 3D vinyl toys wi
 
 Portrait 3:4 top-down view of a sunken ocean temple. Keep the middle open with dark teal water and a faint circular compass carved into the floor. Narrow outer walls of broken stone, tiny golden nautical details, rounded coral, sponges and branching seaweed catch the light at the corners. No characters or interface elements.
 
+
+## Treasure Tides
+
+The campaign adds a transparent toy sprite sheet generated with the built-in image tool and separated into six WebP sprites. The arena uses these as numbered gates, explosive barrels, contact mines, a locked chest, shield crystals and the whale calf.
+
+### Campaign sprite prompt
+
+A polished 3D toy icon sprite sheet for a cute glossy nautical mobile game. Landscape image 3:2 on a transparent background. EXACTLY six different separate objects, centered inside their own invisible equally sized square cell in a regular grid of THREE columns and TWO rows, each fills 76% of its own cell, clean generous gaps, no touching, consistent scale, front view. TOP LEFT an orange and white striped rescue lifebuoy ring facing directly forwards with a broad empty hole in the middle. TOP MIDDLE an explosive red barrel with chunky gold bands, a lit short fuse with spark, a white lightning bolt symbol. TOP RIGHT an iron black naval contact mine with short spikes and a glowing red angry face with furious red eyes, round and dangerous. BOTTOM LEFT a treasure chest with golden lock and gleaming gold coins peeking out, bright red wood, golden trim. BOTTOM MIDDLE a purple evil magic glowing crystal held in a little dark purple stone pedestal with a silver shield emblem. BOTTOM RIGHT a smiling tiny golden yellow baby whale with a blue splash of water on its head. All strong puffy 3D forms, premium glossy vinyl with specular highlights, beautifully saturated colors, cartoon mobile game toys. No scenery, no extra decorations or text, no labels, no grid lines, no shadows outside the objects.

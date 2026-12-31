@@ -3,16 +3,17 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
-    <title>Reef Rush · Wake Raiders</title>
+    <title>Reef Rush · Treasure Tides</title>
     <meta
       name="description"
-      content="Two ricochets. One closing net. Pilot a tiny sub through seven dives, save a crew and defend the reef against the Crown Squid."
+      content="Master 15 ocean challenges. Rescue friends, steer through mines and break the Crown Squid’s shield."
     />
     <meta name="theme-color" content="#043163" />
     <link rel="icon" href="assets/sub.webp" />
-    <link rel="stylesheet" href="style.css?wake=1" />
-    <script defer src="rules.js?wake=1"></script>
-    <script defer src="game.js?wake=1"></script>
+    <link rel="stylesheet" href="style.css?quest=2" />
+    <script defer src="missions.js?quest=2"></script>
+    <script defer src="rules.js?quest=2"></script>
+    <script defer src="game.js?quest=2"></script>
   </head>
   <body>
     <div class="water"></div>
@@ -21,7 +22,7 @@
       <header>
         <img id="logo" src="assets/logo.webp" alt="Reef Rush" />
         <nav>
-          <button id="chart" title="Voyages and daily challenge" aria-label="Voyages">
+          <button id="chart" title="Level map and other modes" aria-label="Voyages">
             <img src="assets/map.webp" alt="" />
           </button>
           <button id="help" title="Pilot guide" aria-label="Pilot guide">?</button>
@@ -39,6 +40,7 @@
       </header>
       <aside id="status">
         <div id="dive"><strong id="stage"></strong><span id="zone"></span></div>
+        <button id="goal" hidden></button>
         <div id="meters">
           <div class="readout"><span>Hull</span><b id="hp"></b></div>
           <div class="meter" id="life"><i></i></div>
@@ -66,7 +68,11 @@
         <button id="intel" title="Inspect enemies">
           <span id="turn"></span><b id="left"></b><span id="risk"></span>
         </button>
-        <button class="skill" id="freeze">
+        <button class="skill" id="assist" hidden>
+          <span><img src="assets/star.webp" alt="" /></span>Show me</button
+        ><button class="skill" id="restart" hidden>
+          <span><img src="assets/shuffle.webp" alt="" /></span>Retry</button
+        ><button class="skill" id="freeze">
           <span><img src="assets/wave.webp" alt="" /><b></b></span>Freeze
         </button>
         <button class="skill" id="pulse">
@@ -84,4 +90,3 @@
     <audio loop preload="none" id="music" src="assets/drift.mp3"></audio>
   </body>
 </html>
-

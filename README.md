@@ -1,33 +1,39 @@
-# Reef Rush · Wake Raiders
+# Reef Rush · Treasure Tides
 
 [Play in your browser](https://lizhuolun22206-sketch.github.io/reef-rush/)
 
-Your submarine carries one end of a net. Its other end stays at the beacon. Fire twice, bounce off the walls, then watch the tow line snap shut. A narrow pass can hit a raider twice. A wide sweep can trap a whole school and rescue the crew.
+Moss is trapped in a bubble. Tap the glowing **1** to launch your submarine. Tap **2** to turn. Your return line closes a net around Moss and brings him home.
 
-[![Second shot with two raiders trapped and two crew members in reach](preview.webp)](https://lizhuolun22206-sketch.github.io/reef-rush/)
+[![A net rescue, a real-time star run and the sunken chest](preview.webp)](https://lizhuolun22206-sketch.github.io/reef-rush/)
 
-## Your first turn
+## A tour of the islands
 
-1. Tap toward the upper left snapper, or hold and drag anywhere to preview the bounce. Release to launch. The sub stops at the end of its yellow trail.
-2. Aim across the top of the arena. Watch the green mesh, projected knockouts and rescues. **Re-aim** lets you start over before committing.
-3. Fire again. The sub returns to the beacon. Each leg deals 2 ram damage, the closing rope deals 1 and the enclosed area deals another 3. Survivors advance toward the red line.
+| Island | Levels | What you do |
+| --- | --- | --- |
+| Shallow waters | 1–5 | Save Moss, collect stars, guard the red line, steer through a current and set off a chain of barrels. |
+| Hidden ruins | 6–10 | Thread numbered rings, save the crew from puffers, dodge mines, open a chest and break the squid’s shield. |
+| Royal trench | 11–15 | Repel two armored waves, guide a whale calf, race for gold, hold an outpost and face the king. |
 
-Ramming puffers damages your hull. Bulwarks resist rams but take double net damage. Racers move diagonally. Tap the turn counter to inspect enemies. Spend energy on **Freeze** to stop an advance or a boss pulse, or **Pulse** to deal 3 damage to every enemy.
+The map saves your best stars for each level. Replay a completed level to collect up to 45 stars. In tactical levels, full hull and a fast finish each earn an extra star. In a race, avoid every mine for all three.
 
-## Build a crew
+## At the helm
 
-Rescue six friends by touching or surrounding their bubbles. Three can serve at a time. Tap **Crew & gear** to switch them. Claw strengthens rams, Inky boosts the net and Pearl charges your powers faster.
+**Net dives** give you two shots per turn. Tap a direction or drag and release. The yellow line shows the first leg. The green mesh shows what you will catch when the sub returns. Rescue bubbles by touching or surrounding them. Stars, rings and crystals need direct contact during the two outward legs.
 
-Between dives, choose from three gear and route combinations. Ghost tide replays the last net. Chain spark arcs between targets. Depth charge can start an explosion cascade. Take a hazard for extra starting energy or reroll the choices once per voyage.
+**Star runs** use real-time steering. Slide horizontally or use the arrow keys. Taking a star clears the mines in its row. Pause to switch to Relaxed speed or reduce motion.
 
-Defend seven dives with boss encounters on dives 3 and 7. Continue into Endless after winning. The map also offers a daily challenge with a shared starting seed that changes at midnight UTC. Saves and scores stay in this browser.
+**Show me** suggests a path for the current turn. **Re-aim** cancels a first leg. Pause to undo one completed turn per tactical level. You can also retry just the current level. Tap the objective to read the mission again.
 
-## Controls and local play
+**Keyboard** players can use the arrows to aim, Shift for finer turns, Space to fire and Escape to re-aim or pause.
 
-Use a mouse or touch. Keyboard players can use the arrow keys to aim, Shift for fine adjustments, Space to launch and Escape to reset the first leg. The pause menu has a separate music toggle.
+## Extra modes
 
-Download and extract the repository, then open `index.html`. There are no runtime dependencies. Run `node tests/engine.cjs` with Node 20 or newer for geometry checks, deterministic voyages and combat tests.
+Open the map for **Voyage** or **Daily**. Choose three of six friends, combine equipment and accept stronger currents or extra enemies for more energy. Defend seven dives and continue into Endless after victory. The daily seed changes at midnight UTC. These modes share a save slot separate from the campaign. Progress and sound settings stay in your browser.
 
-## Artwork and audio
+## Local play and tests
 
-The [production notes](ART.md) cover the pre-rendered artwork, original music and effects. Fredoka and Nunito use the SIL Open Font License. Both licenses are included in the assets folder.
+Extract the repository and open `index.html`. No build or server is needed. The game uses native browser APIs and bundled assets.
+
+With Node.js 20 or newer, run `node tests/campaign.cjs` to verify three-star routes, preview consistency, missed objectives and hull breaches. Run `node tests/engine.cjs` for the original campaign-independent geometry, combat and voyage simulations.
+
+The [production notes](ART.md) cover the artwork, music and effects. Fredoka and Nunito are bundled with their SIL Open Font Licenses.
